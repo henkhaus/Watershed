@@ -36,4 +36,4 @@ Add `?seed=1234` to the address to open a particular world. Press the backtick k
 
 Other address options: `?quality=high|medium|low`, `?webgpu=1` to use the WebGPU backend, `?view=debug` for the M0 debug view.
 
-History runs in a Web Worker (`src/worker`). The page keeps a mirror of the world and receives diffs. `SHOTS_ONLY=river-mouth npm run shots` renders one scene, `SHOTS_EXTRA=1` adds sky, coast and night views, and `SHOTS_VEG=1` adds close views of each kind of growth and the seasons.
+History runs in a Web Worker (`src/worker`). The page keeps a mirror of the world and receives diffs. `SHOTS_ONLY=river-mouth npm run shots` renders one scene, `SHOTS_EXTRA=1` adds sky, coast and night views, `SHOTS_VEG=1` adds close views of each kind of growth and the seasons, and `SHOTS_TOWN=1` adds close views of each kind of settlement.
