@@ -102,7 +102,8 @@ function applyCommand(W: World, cmd: Command): void {
       break;
     }
     case 'sculpt':
-      if (sculpt(W, cmd.tool, cmd.x, cmd.z, cmd.radius, cmd.strength, cmd.dt)) W.rev.terrain++;
+      // The caller knows the brush rectangle and refreshes just that part of the display.
+      sculpt(W, cmd.tool, cmd.x, cmd.z, cmd.radius, cmd.strength, cmd.dt);
       break;
     case 'endStroke':
       fullUpdate(W);
