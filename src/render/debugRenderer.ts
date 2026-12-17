@@ -442,6 +442,8 @@ export class DebugRenderer implements WorldView {
   }
 
   /** Sun, moon, sky and fog colors for a time of day in hours. Same keyframes as the prototype. */
+  setTime(_t: number): void {}
+
   setSky(tod: number): void {
     const U = this.U;
     const a = ((tod - 5.5) / 14) * Math.PI;

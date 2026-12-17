@@ -16,6 +16,14 @@ export interface Quality {
   treeShadows: boolean;
   maxTrees: number;
   antialias: boolean;
+  /** Animated ripples on water. */
+  ripples: boolean;
+  /** Foam at shores. */
+  foam: boolean;
+  /** Clouds drawn in the sky. */
+  clouds: boolean;
+  /** Cloud shadows drifting over the land. */
+  cloudShadows: boolean;
 }
 
 export const QUALITY: Record<Quality['name'], Quality> = {
@@ -31,6 +39,10 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     treeShadows: true,
     maxTrees: 22000,
     antialias: true,
+    ripples: true,
+    foam: true,
+    clouds: true,
+    cloudShadows: true,
   },
   medium: {
     name: 'medium',
@@ -44,6 +56,10 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     treeShadows: true,
     maxTrees: 22000,
     antialias: true,
+    ripples: true,
+    foam: true,
+    clouds: true,
+    cloudShadows: true,
   },
   low: {
     name: 'low',
@@ -57,6 +73,10 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     treeShadows: false,
     maxTrees: 9000,
     antialias: false,
+    ripples: false,
+    foam: false,
+    clouds: false,
+    cloudShadows: true,
   },
 };
 

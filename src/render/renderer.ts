@@ -1,23 +1,46 @@
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
+  Color,
   DirectionalLight,
-  Fog,
   HemisphereLight,
   PCFShadowMap,
   SRGBColorSpace,
   Scene,
+  Vector2,
+  Vector3,
   WebGPURenderer,
 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { N, type World } from '../sim';
 import type { CameraRig } from './camera';
 import { Props } from './props';
 import type { Quality } from './quality';
+import { CLOUD_ALTITUDE, Clouds } from './sky/clouds';
 import { SkyDome, skyAt } from './sky/sky';
 import { Fields } from './terrain/fields';
 import { Terrain } from './terrain/terrain';
 import type { WorldView } from './view';
+import { Water } from './water/water';
+
+// Nodes are typed loosely here for the same reason as in the terrain material.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Node = any;
+const {
+  clamp,
+  dot,
+  exp,
+  float,
+  fog,
+  max,
+  mix,
+  normalize,
+  positionView,
+  positionWorld,
+  smoothstep,
+  uniform,
+} = TSL as unknown as Record<string, Node>;
 
 // Tuning for the linear, tone-mapped pipeline. The day cycle's colors come from the prototype.
 const EXPOSURE = 0.85;
@@ -26,10 +49,12 @@ const AMBIENT_STRENGTH = 2.2;
 // How much of the ambient and moon light is left at full night. Deep blue, still readable.
 const NIGHT_AMBIENT = 0.42;
 const NIGHT_MOON = 0.7;
+// How dark the ground gets under full cloud, as a share of the sun's light.
+const CLOUD_SHADE = 0.85;
 
 /**
- * The M1 renderer: WebGPU with a WebGL2 fallback, AgX tone mapping, GPU-displaced chunked
- * terrain, cascaded soft shadows, baked terrain occlusion and the day cycle.
+ * The renderer: WebGPU with a WebGL2 fallback, filmic tone mapping, GPU-displaced chunked
+ * terrain, cascaded soft shadows, baked terrain occlusion, water, haze, clouds and the day cycle.
  * It reads the world and never writes it.
  */
 export class Renderer implements WorldView {
@@ -38,10 +63,24 @@ export class Renderer implements WorldView {
   private readonly fields = new Fields();
   private readonly terrain: Terrain;
   private readonly props: Props;
-  private readonly sky = new SkyDome();
+  private readonly water: Water;
+  private readonly clouds = new Clouds();
+  private readonly sky = new SkyDome(this.clouds);
   private readonly sun = new DirectionalLight(0xffffff, 1);
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
-  private readonly fog = new Fog(0xffffff, 600, 1500);
+  // The sun's color times its strength. The light node below multiplies cloud shade into it.
+  private readonly sunLit = uniform(new Color());
+  private readonly cloudShade = uniform(CLOUD_SHADE);
+  private readonly cloudOffset = uniform(new Vector2());
+  // Haze.
+  private readonly hazeColor = uniform(new Color());
+  private readonly hazeGlow = uniform(new Color());
+  private readonly hazeSun = new Vector3(0, 1, 0);
+  /** Direction to the sun in view space, refreshed every frame. */
+  private readonly hazeSunView = uniform(new Vector3(0, 1, 0));
+  private readonly hazeNear = uniform(200);
+  private readonly hazeDensity = uniform(0.001);
+  private readonly hazeFar = uniform(2000);
   private csm: CSMShadowNode | null = null;
   private seen = { terrain: -1, overlay: -1, routes: -1, lots: -1 };
   private treesDirty = true;
@@ -54,8 +93,32 @@ export class Renderer implements WorldView {
   ) {
     this.terrain = new Terrain(this.fields, q.chunkQuads);
     this.props = new Props(this.scene, this.fields, q);
+    this.water = new Water(this.scene, this.fields);
     this.scene.add(this.terrain.group, this.sky.mesh, this.hemi, this.sun, this.sun.target);
-    this.scene.fog = this.fog;
+
+    // Cloud shadows: the sun's light is dimmed where the cloud field sits between it and the
+    // ground. Everything the sun lights picks this up, so land, water, trees and towns agree.
+    const shade = this.clouds.cover(positionWorld.xz.add(this.cloudOffset));
+    (this.sun as unknown as { colorNode: Node }).colorNode = this.sunLit.mul(
+      float(1).sub(shade.mul(this.cloudShade)),
+    );
+
+    // Aerial perspective: haze that thickens with distance and toward low ground, takes the
+    // color of the horizon and warms toward the sun. Far water dissolves into the sky.
+    const d = positionView.length();
+    const low = mix(1.5, 0.55, smoothstep(0, 30, positionWorld.y));
+    const haze = float(1)
+      .sub(exp(max(d.sub(this.hazeNear), 0).mul(this.hazeDensity).mul(low).negate()))
+      .mul(0.7);
+    const farFade = smoothstep(this.hazeFar.mul(0.4), this.hazeFar, d);
+    // Built in view space and without pow: on instanced meshes the world-space form of this
+    // term came out undefined and turned trees pale at night.
+    const t1 = max(dot(normalize(positionView), this.hazeSunView), 0);
+    const toward = t1.mul(t1).mul(t1).mul(t1).mul(t1);
+    (this.scene as unknown as { fogNode: Node }).fogNode = fog(
+      this.hazeColor.add(this.hazeGlow.mul(toward)),
+      clamp(max(haze, farFade), 0, 1),
+    );
     this.applyShadows();
     this.applyQualityUniforms();
   }
@@ -87,6 +150,11 @@ export class Renderer implements WorldView {
   private applyQualityUniforms(): void {
     this.terrain.detailOn.value = this.q.detail ? 1 : 0;
     this.terrain.aoOn.value = this.q.ao ? 1 : 0;
+    this.water.ripplesOn.value = this.q.ripples ? 1 : 0;
+    this.water.foamOn.value = this.q.foam ? 1 : 0;
+    this.water.setDetail(this.q.detail);
+    this.sky.cloudsOn.value = this.q.clouds ? 1 : 0;
+    this.cloudShade.value = this.q.cloudShadows ? CLOUD_SHADE : 0;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap));
   }
 
@@ -151,7 +219,7 @@ export class Renderer implements WorldView {
     this.terrain.tempK.value = W.tempK;
     if (terrain) {
       this.fields.updateTerrain(W, 0, 0, N - 1, N - 1);
-      this.props.updateLakes(W);
+      this.water.update(W);
     }
     if (terrain || overlay) {
       this.fields.updateOverlay(W);
@@ -181,16 +249,33 @@ export class Renderer implements WorldView {
     const swap = Math.min(1, Math.abs(s.dayF - 0.5) * 4);
     // Light colors are used as linear values. Decoding them as sRGB would crush the ambient
     // light the prototype's look depends on. Sky and fog are display colors and are decoded.
-    this.sun.color.setRGB(s.sunColor[0], s.sunColor[1], s.sunColor[2]);
     const night = 1 - s.dayF;
-    this.sun.intensity = SUN_STRENGTH * swap * (1 + (NIGHT_MOON - 1) * night);
+    const strength = SUN_STRENGTH * swap * (1 + (NIGHT_MOON - 1) * night);
+    this.sunLit.value.setRGB(s.sunColor[0], s.sunColor[1], s.sunColor[2]).multiplyScalar(strength);
     this.sun.userData.dir = s.light;
+    this.cloudOffset.value
+      .set(s.light.x, s.light.z)
+      .multiplyScalar(CLOUD_ALTITUDE / Math.max(s.light.y, 0.25));
     this.hemi.color.setRGB(s.skyAmbient[0], s.skyAmbient[1], s.skyAmbient[2]);
     this.hemi.groundColor.setRGB(s.groundAmbient[0], s.groundAmbient[1], s.groundAmbient[2]);
     this.hemi.intensity = AMBIENT_STRENGTH * (1 + (NIGHT_AMBIENT - 1) * night);
-    this.fog.color.setRGB(s.horizon[0], s.horizon[1], s.horizon[2], SRGBColorSpace);
+    this.hazeColor.value.setRGB(s.horizon[0], s.horizon[1], s.horizon[2], SRGBColorSpace);
+    // A warm glow in the haze toward a low sun. Nothing at noon or at night.
+    this.hazeGlow.value.setRGB(0.5, 0.3, 0.12).multiplyScalar(s.gold * 0.9);
+    this.hazeSun.copy(s.sun);
+    this.water.setSky(
+      new Color().setRGB(s.zenith[0], s.zenith[1], s.zenith[2], SRGBColorSpace),
+      this.hazeColor.value,
+    );
     this.props.lineDim.value = 0.35 + 0.65 * s.dayF;
     this.props.lightsOn.value = s.lightsOn;
+    this.terrain.lightsOn.value = s.lightsOn;
+  }
+
+  setTime(t: number): void {
+    this.clouds.time.value = t;
+    this.water.time.value = t;
+    this.sky.time.value = t;
   }
 
   setRing(W: World, at: { x: number; z: number } | null, radius: number): void {
@@ -199,8 +284,12 @@ export class Renderer implements WorldView {
 
   render(rig: CameraRig): void {
     const cam = rig.cam;
-    this.fog.near = rig.dist + 140;
-    this.fog.far = rig.dist + 1700;
+    // Haze starts a little beyond what the camera is looking at, so the subject stays clear.
+    this.hazeNear.value = rig.dist * 1.05 + 30;
+    this.hazeDensity.value = 1 / (rig.dist * 3 + 480);
+    this.hazeFar.value = rig.dist + 1900;
+    cam.updateMatrixWorld();
+    this.hazeSunView.value.copy(this.hazeSun).transformDirection(cam.matrixWorldInverse);
     this.sky.mesh.position.copy(cam.position);
     const dir = this.sun.userData.dir as { x: number; y: number; z: number } | undefined;
     if (dir) {
@@ -215,7 +304,13 @@ export class Renderer implements WorldView {
     }
     if (this.csm) {
       // Shadows only need to reach as far as the land in view.
-      this.csm.maxFar = Math.min(1400, rig.dist * 1.9 + 120);
+      // Stepped, so the cascades are not re-split on every frame of a zoom. That showed as a
+      // shimmer on flat, bright ground until the camera came to rest.
+      const want = Math.min(1400, rig.dist * 1.9 + 120);
+      this.csm.maxFar = Math.min(
+        1400,
+        120 * 1.25 ** Math.ceil(Math.log(want / 120) / Math.log(1.25)),
+      );
       if (this.csm.camera) this.csm.updateFrustums();
     }
     this.renderer.render(this.scene, cam);

@@ -7,8 +7,17 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three/webgpu';
-import {
+import * as TSL from 'three/tsl';
+import { CLOUD_ALTITUDE, type Clouds } from './clouds';
+import { sstep } from '../../sim';
+
+// Nodes are typed loosely here for the same reason as in the terrain material.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Node = any;
+const {
   Fn,
+  abs,
+  cameraPosition,
   clamp,
   dot,
   float,
@@ -20,11 +29,11 @@ import {
   positionLocal,
   pow,
   sin,
+  smoothstep,
   step,
   uniform,
   vec3,
-} from 'three/tsl';
-import { sstep } from '../../sim';
+} = TSL as unknown as Record<string, Node>;
 
 type RGB = [number, number, number];
 const lerp3 = (a: RGB, b: RGB, t: number): RGB => [
@@ -77,9 +86,12 @@ export function skyAt(tod: number): SkyState {
   };
 }
 
-/** Sky dome: gradient, sun glow and disc, moon and stars. It follows the camera. */
+/** Sky dome: gradient, sun glow and disc, drifting clouds, moon and stars. It follows the camera. */
 export class SkyDome {
   readonly mesh: Mesh;
+  readonly time = uniform(0);
+  /** 1 shows clouds in the sky, 0 hides them. */
+  readonly cloudsOn = uniform(1);
   private readonly zen = uniform(new Color());
   private readonly hor = uniform(new Color());
   private readonly sunCol = uniform(new Color());
@@ -87,9 +99,9 @@ export class SkyDome {
   private readonly moonDir = uniform(new Vector3(0, 1, 0));
   private readonly nightF = uniform(0);
 
-  constructor() {
+  constructor(clouds: Clouds) {
     const mat = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
-    const { zen, hor, sunCol, sunDir, moonDir, nightF } = this;
+    const { zen, hor, sunCol, sunDir, moonDir, nightF, time, cloudsOn } = this;
     mat.colorNode = Fn(() => {
       const d = normalize(positionLocal);
       const y = d.y;
@@ -103,14 +115,61 @@ export class SkyDome {
           .mul(0.6)
           .mul(day),
       );
+      c.addAssign(
+        sunCol
+          .mul(pow(max(s, 0), 6))
+          .mul(0.12)
+          .mul(day),
+      );
       const disc = step(0.9991, s).mul(step(-0.06, sunDir.y)).mul(day);
       c.assign(mix(c, vec3(4, 3.6, 2.6), disc.mul(0.95)));
-      // Stars: a hashed grid on the dome, only above the horizon and only at night.
-      const q = floor(d.mul(170));
+
+      // Clouds: the shared cloud field, seen on a layer above the camera.
+      const up = max(y, 0.03);
+      const lift = max(float(CLOUD_ALTITUDE).sub(cameraPosition.y), 26);
+      const cover = clouds
+        .cover(cameraPosition.xz.add(d.xz.div(up).mul(lift)))
+        .mul(smoothstep(0.0, 0.06, y))
+        .mul(cloudsOn);
+
+      // Stars: a hashed grid on the dome. Brightness varies, a few twinkle slowly, and a band
+      // of denser, fainter stars crosses the sky.
+      const cell = d.mul(260);
+      const q = floor(cell);
       const h = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
-      c.addAssign(vec3(0.85).mul(step(0.9982, h)).mul(step(0.02, y)).mul(nightF));
-      const moon = step(0.9993, dot(d, moonDir)).mul(nightF);
-      c.assign(mix(c, vec3(1.2, 1.25, 1.4), moon));
+      const h2 = fract(h.mul(917.13));
+      const band = pow(float(1).sub(abs(dot(d, normalize(vec3(0.55, 0.35, -0.75))))), 6);
+      // A small round point in the middle of its cell, larger for brighter stars.
+      const off = fract(cell).sub(0.5).length();
+      const point = smoothstep(h2.mul(0.2).add(0.14), 0.02, off);
+      const lit = step(float(0.991).sub(band.mul(0.012)), h).mul(point);
+      const twinkle = sin(time.mul(1.7).add(h2.mul(60)))
+        .mul(0.22)
+        .add(0.78);
+      const star = lit.mul(pow(h2, 3).mul(1.5).add(0.25)).mul(twinkle);
+      const above = smoothstep(0.0, 0.08, y);
+      c.addAssign(vec3(0.82, 0.88, 1).mul(star).mul(above).mul(nightF).mul(float(1).sub(cover)));
+      c.addAssign(vec3(0.05, 0.06, 0.1).mul(band).mul(above).mul(nightF));
+
+      // Moon: a soft-edged disc with a wide, faint halo.
+      const m = dot(d, moonDir);
+      c.addAssign(
+        vec3(0.5, 0.58, 0.8)
+          .mul(
+            pow(max(m, 0), 220)
+              .mul(0.5)
+              .add(pow(max(m, 0), 24).mul(0.1)),
+          )
+          .mul(nightF),
+      );
+      const moon = smoothstep(0.99915, 0.99945, m).mul(nightF);
+      c.assign(mix(c, vec3(1.25, 1.3, 1.45), moon));
+
+      // Cloud color: sunlit on the side facing the sun, sky-shaded elsewhere, dim at night.
+      const litSide = pow(max(s, 0), 3).mul(0.5).add(0.5);
+      const cloudDay = mix(hor.mul(0.9).add(0.08), sunCol.mul(1.25).add(vec3(0.35)), litSide);
+      const cloudCol = mix(cloudDay, vec3(0.05, 0.065, 0.11), nightF);
+      c.assign(mix(c, cloudCol, cover.mul(0.9)));
       return c;
     })();
     this.mesh = new Mesh(new SphereGeometry(3500, 32, 16), mat);

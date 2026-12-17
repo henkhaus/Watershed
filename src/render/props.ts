@@ -10,29 +10,17 @@ import {
   LineLoop,
   LineSegments,
   Matrix4,
-  Mesh,
   MeshBasicNodeMaterial,
   MeshLambertNodeMaterial,
-  MeshPhongNodeMaterial,
-  PlaneGeometry,
   Quaternion,
   SRGBColorSpace,
   type Scene,
   Vector3,
 } from 'three/webgpu';
-import {
-  clamp,
-  color,
-  mix,
-  positionWorld,
-  smoothstep,
-  texture,
-  uniform,
-  vertexColor,
-} from 'three/tsl';
+import { color, uniform, vertexColor } from 'three/tsl';
 import { HALF, MAX_BUILDINGS, N, NN, type World, hash, slope, sstep, temp } from '../sim';
 import { hAt } from './camera';
-import { C, type RGB, TOWN_PALETTES } from './palette';
+import { type RGB, TOWN_PALETTES } from './palette';
 import type { Quality } from './quality';
 import type { Fields } from './terrain/fields';
 import { displayHeight } from './terrain/heightField';
@@ -42,13 +30,12 @@ const MAX_LIGHTS = 12000;
 
 /**
  * Everything that is not terrain or sky, carried over from the M0 debug view and lit by the new
- * lights: a sea plane tinted by depth, lake surfaces, routes as lines, box buildings with window
- * lights, simple trees and the brush ring. Water becomes real in M2, trees in M3, towns in M4.
+ * lights: routes as lines, box buildings with window
+ * lights, simple trees and the brush ring. Trees become real in M3, towns in M4.
  */
 export class Props {
   readonly lineDim = uniform(1);
   readonly lightsOn = uniform(0);
-  private readonly lakeGeo = new BufferGeometry();
   private readonly lineGeo = new BufferGeometry();
   private readonly ringGeo = new BufferGeometry();
   private readonly ring: LineLoop;
@@ -66,49 +53,6 @@ export class Props {
     private readonly fields: Fields,
     q: Quality,
   ) {
-    // Sea: one large plane at sea level, colored and faded by the depth below it.
-    const seaMat = new MeshPhongNodeMaterial({ transparent: true, shininess: 90 });
-    seaMat.specular = new Color(0.28, 0.28, 0.26);
-    const depth = texture(fields.clim, positionWorld.xz.add(HALF + 0.5).div(N)).a;
-    seaMat.colorNode = mix(color('#5cc6cf'), color('#245594'), smoothstep(0.2, 8, depth));
-    seaMat.opacityNode = clamp(mix(0.5, 1, smoothstep(0, 2.2, depth)), 0, 1);
-    const seaGeo = new PlaneGeometry(9000, 9000);
-    seaGeo.rotateX(-Math.PI / 2);
-    const sea = new Mesh(seaGeo, seaMat);
-    sea.receiveShadow = true;
-    sea.renderOrder = 1;
-    scene.add(sea);
-
-    // Lakes: a sim-resolution surface that sits at each lake's level and sinks elsewhere.
-    const pos = new Float32Array(NN * 3),
-      idx = new Uint32Array((N - 1) * (N - 1) * 6);
-    for (let k = 0; k < NN; k++) {
-      pos[k * 3] = (k % N) - HALF;
-      pos[k * 3 + 2] = ((k / N) | 0) - HALF;
-    }
-    let p = 0;
-    for (let j = 0; j < N - 1; j++)
-      for (let i = 0; i < N - 1; i++) {
-        const a = j * N + i,
-          b = a + 1,
-          c = a + N,
-          d = c + 1;
-        idx.set([a, c, b, b, c, d], p);
-        p += 6;
-      }
-    const nrm = new Float32Array(NN * 3);
-    for (let k = 0; k < NN; k++) nrm[k * 3 + 1] = 1;
-    this.lakeGeo.setAttribute('position', new BufferAttribute(pos, 3));
-    this.lakeGeo.setAttribute('normal', new BufferAttribute(nrm, 3));
-    this.lakeGeo.setAttribute('color', new BufferAttribute(new Float32Array(NN * 3), 3));
-    this.lakeGeo.setIndex(new BufferAttribute(idx, 1));
-    const lakeMat = new MeshPhongNodeMaterial({ vertexColors: true, shininess: 90 });
-    lakeMat.specular = new Color(0.25, 0.25, 0.24);
-    const lakes = new Mesh(this.lakeGeo, lakeMat);
-    lakes.frustumCulled = false;
-    lakes.receiveShadow = true;
-    scene.add(lakes);
-
     // Roads, rails and lifts as lines.
     const lineMat = new LineBasicNodeMaterial();
     lineMat.colorNode = vertexColor().mul(this.lineDim);
@@ -177,52 +121,18 @@ export class Props {
   }
 
   /** Ground height under a grid position, matching the displayed terrain. */
-  private ground(W: World, gx: number, gz: number): number {
-    return displayHeight(W, this.fields.detailData, this.fields.mask, this.detailOn, gx, gz);
-  }
-
-  updateLakes(W: World): void {
-    const { KIND, H, WL, HD } = W;
-    const pos = this.lakeGeo.attributes.position.array as Float32Array,
-      col = this.lakeGeo.attributes.color.array as Float32Array;
-    const tc = new Color();
-    const isLake = (k: number) => KIND[k] === 2 && H[k] < WL[k];
-    for (let k = 0; k < NN; k++) {
-      let y = HD[k] - 3,
-        depth = 0;
-      if (isLake(k)) {
-        y = WL[k];
-        depth = WL[k] - H[k];
-      } else {
-        const i = k % N,
-          j = (k / N) | 0;
-        for (let dj = -1; dj <= 1; dj++)
-          for (let di = -1; di <= 1; di++) {
-            const x = i + di,
-              z = j + dj;
-            if (x < 0 || z < 0 || x >= N || z >= N) continue;
-            const n = z * N + x;
-            if (isLake(n)) y = Math.max(y, WL[n]);
-          }
-      }
-      const t = sstep(0, 5, depth);
-      tc.setRGB(
-        C.lk[0] + (C.lkd[0] - C.lk[0]) * t,
-        C.lk[1] + (C.lkd[1] - C.lk[1]) * t,
-        C.lk[2] + (C.lkd[2] - C.lk[2]) * t,
-        SRGBColorSpace,
-      );
-      pos[k * 3 + 1] = y;
-      col[k * 3] = tc.r;
-      col[k * 3 + 1] = tc.g;
-      col[k * 3 + 2] = tc.b;
-    }
-    this.lakeGeo.attributes.position.needsUpdate = true;
-    this.lakeGeo.attributes.color.needsUpdate = true;
+  private ground(_W: World, gx: number, gz: number): number {
+    return displayHeight(
+      this.fields.heightData,
+      this.fields.detailData,
+      this.fields.mask,
+      this.detailOn,
+      gx,
+      gz,
+    );
   }
 
   updateLines(W: World): void {
-    // Rivers are painted into the terrain here. They become ribbon meshes in M2.
     const { edges, rails, setts } = W;
     let n = edges.size + rails.size;
     for (const s of setts) if (s.lifts) n += s.lifts.length;

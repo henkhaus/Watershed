@@ -47,9 +47,63 @@ function aoAt(HD: Float32Array, k: number): number {
 }
 
 /**
+ * Display heights for a rectangle of cells: the sim's HD, with the band around sea level
+ * relaxed toward its neighbors. Cell-sized bumps that sit a hair above or below the waterline
+ * otherwise turn the coast into a string of blobs and specks. Ground more than about a unit
+ * from sea level is untouched, and so are river channels, so rivers still reach the sea.
+ */
+export function shoreHeights(
+  W: World,
+  out: Float32Array,
+  i0: number,
+  j0: number,
+  i1: number,
+  j1: number,
+): void {
+  const { HD, KIND } = W;
+  const at = (src: Float32Array, i: number, j: number) =>
+    src[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))];
+  // Two passes of a small blur, worked on a margin so the rectangle's edge cells are right.
+  const a0 = Math.max(0, i0 - 2),
+    b0 = Math.max(0, j0 - 2),
+    a1 = Math.min(N - 1, i1 + 2),
+    b1 = Math.min(N - 1, j1 + 2),
+    w = a1 - a0 + 1,
+    h = b1 - b0 + 1;
+  let src: Float32Array = HD,
+    tmp = new Float32Array(w * h);
+  for (let pass = 0; pass < 2; pass++) {
+    const dst = new Float32Array(w * h);
+    for (let j = b0; j <= b1; j++)
+      for (let i = a0; i <= a1; i++) {
+        const get = (x: number, y: number) =>
+          pass === 0 || x < a0 || x > a1 || y < b0 || y > b1
+            ? at(HD, x, y)
+            : src[(y - b0) * w + (x - a0)];
+        dst[(j - b0) * w + (i - a0)] =
+          (4 * get(i, j) +
+            2 * (get(i - 1, j) + get(i + 1, j) + get(i, j - 1) + get(i, j + 1)) +
+            get(i - 1, j - 1) +
+            get(i + 1, j - 1) +
+            get(i - 1, j + 1) +
+            get(i + 1, j + 1)) /
+          16;
+      }
+    src = tmp = dst;
+  }
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      const k = j * N + i,
+        v = HD[k];
+      const band = KIND[k] === 3 ? 0 : 1 - sstep(0.3, 1.0, Math.abs(v));
+      out[k] = v + (tmp[(j - b0) * w + (i - a0)] - v) * band;
+    }
+}
+
+/**
  * The sim fields the shaders read, as small textures at sim resolution.
- *  height:  R32F, display height HD. Read with texel loads only.
- *  clim:    RGBA16F, linear. R rain, G ambient occlusion, B detail mask, A water depth (-H).
+ *  height:  R32F, display height: HD with the shoreline band relaxed. Texel loads only.
+ *  clim:    RGBA16F, linear. R rain, G ambient occlusion, B detail mask, A depth below sea level.
  *  overlay: RGBA8, linear. R road class / 3, G farm type / 3, B built, A river strength.
  *  detail:  RGBA8, tiling. See makeDetailData.
  */
@@ -95,8 +149,7 @@ export class Fields {
     j0 = Math.max(0, j0 - pad);
     i1 = Math.min(N - 1, i1 + pad);
     j1 = Math.min(N - 1, j1 + pad);
-    for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) this.heightData[j * N + i] = HD[j * N + i];
+    shoreHeights(W, this.heightData, i0, j0, i1, j1);
     const half = DataUtils.toHalfFloat;
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
@@ -107,7 +160,8 @@ export class Fields {
         this.climData[p] = half(Math.min(RAIN[k], 60));
         this.climData[p + 1] = half(aoAt(HD, k));
         this.climData[p + 2] = half(m);
-        this.climData[p + 3] = half(-H[k]);
+        // Depth under the sea plane, from the surface that is actually drawn.
+        this.climData[p + 3] = half(-this.heightData[k]);
       }
     this.height.needsUpdate = true;
     this.clim.needsUpdate = true;

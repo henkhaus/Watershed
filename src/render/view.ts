@@ -14,6 +14,8 @@ export interface WorldView {
   /** Forget what was drawn, for a new world. */
   invalidate(): void;
   setSky(tod: number): void;
+  /** Seconds of animation time, for water and clouds. The caller owns the clock. */
+  setTime(t: number): void;
   setRing(W: World, at: { x: number; z: number } | null, radius: number): void;
   setQuality(q: Quality): void;
   render(rig: CameraRig): void;

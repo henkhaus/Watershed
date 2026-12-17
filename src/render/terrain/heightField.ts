@@ -1,4 +1,4 @@
-import { N, type World, hash } from '../../sim';
+import { N, hash } from '../../sim';
 
 /** Size of the tiling detail texture. */
 export const DETAIL_SIZE = 128;
@@ -114,14 +114,14 @@ function detailAt(detail: Uint8Array, gx: number, gz: number): number {
  * evaluates. Used on the CPU to stand trees and buildings on the ground.
  */
 export function displayHeight(
-  W: World,
+  HD: Float32Array,
   detail: Uint8Array,
   mask: Float32Array,
   detailOn: boolean,
   gx: number,
   gz: number,
 ): number {
-  let h = catmullRom(W.HD, gx, gz);
+  let h = catmullRom(HD, gx, gz);
   if (detailOn)
     h += (detailAt(detail, gx, gz) - 0.5) * 2 * DETAIL_HEIGHT_AMP * bilinear(mask, gx, gz);
   return h;
