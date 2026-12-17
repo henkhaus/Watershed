@@ -1,0 +1,255 @@
+import {
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+  MeshLambertNodeMaterial,
+  Sphere,
+  Vector3,
+} from 'three/webgpu';
+import * as TSL from 'three/tsl';
+
+import { HALF, N } from '../../sim';
+import type { Fields } from './fields';
+import { DETAIL_HEIGHT_AMP, DETAIL_HEIGHT_SPAN } from './heightField';
+
+// TSL's generated types are stricter than the node graph needs (a float node is not accepted
+// where a converted float is expected, and so on). The graph in this file is checked by the
+// screenshots instead, so nodes are typed loosely here and only here.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Node = any;
+const {
+  Fn,
+  clamp,
+  color,
+  float,
+  floor,
+  fract,
+  ivec2,
+  length,
+  max,
+  mix,
+  modelWorldMatrix,
+  normalize,
+  positionGeometry,
+  sin,
+  step,
+  texture,
+  textureLoad,
+  transformNormalToView,
+  uniform,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} = TSL as unknown as Record<string, Node>;
+
+const CHUNKS = 8;
+const SPAN = N - 1;
+const CHUNK_SIZE = SPAN / CHUNKS;
+
+/** Smoothstep that also accepts a descending edge pair, like the sim's sstep. */
+const sst = (a: number, b: number, x: Node): Node => {
+  const t = clamp(x.sub(a).div(b - a), 0, 1);
+  return t.mul(t).mul(float(3).sub(t.mul(2)));
+};
+
+/** A flat grid of q x q quads covering one chunk, at y = 0. */
+function chunkGeometry(q: number): BufferGeometry {
+  const n = q + 1,
+    pos = new Float32Array(n * n * 3),
+    idx = new Uint32Array(q * q * 6);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const p = (j * n + i) * 3;
+      pos[p] = (i / q) * CHUNK_SIZE;
+      pos[p + 2] = (j / q) * CHUNK_SIZE;
+    }
+  let p = 0;
+  for (let j = 0; j < q; j++)
+    for (let i = 0; i < q; i++) {
+      const a = j * n + i,
+        b = a + 1,
+        c = a + n,
+        d = c + 1;
+      idx.set([a, c, b, b, c, d], p);
+      p += 6;
+    }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setIndex(new BufferAttribute(idx, 1));
+  // Heights are applied in the vertex stage, so give culling the full possible range.
+  g.boundingBox = new Box3(new Vector3(0, -14, 0), new Vector3(CHUNK_SIZE, 62, CHUNK_SIZE));
+  g.boundingSphere = new Sphere();
+  g.boundingBox.getBoundingSphere(g.boundingSphere);
+  return g;
+}
+
+/**
+ * Display terrain: 8 x 8 chunks sharing one grid geometry. The vertex stage lifts each vertex
+ * to the sim's display height with Catmull-Rom interpolation plus masked detail. The fragment
+ * stage blends biome colors from smooth inputs.
+ */
+export class Terrain {
+  readonly group = new Group();
+  readonly material: MeshLambertNodeMaterial;
+  readonly tempK = uniform(0.6);
+  readonly detailOn = uniform(1);
+  readonly aoOn = uniform(1);
+  private readonly meshes: Mesh[] = [];
+  private quads = 0;
+
+  constructor(
+    private readonly fields: Fields,
+    quads: number,
+  ) {
+    this.material = this.makeMaterial();
+    for (let cj = 0; cj < CHUNKS; cj++)
+      for (let ci = 0; ci < CHUNKS; ci++) {
+        const m = new Mesh(undefined, this.material);
+        m.position.set(ci * CHUNK_SIZE - HALF, 0, cj * CHUNK_SIZE - HALF);
+        m.receiveShadow = true;
+        m.castShadow = true;
+        m.matrixAutoUpdate = false;
+        m.updateMatrix();
+        this.meshes.push(m);
+        this.group.add(m);
+      }
+    this.setResolution(quads);
+  }
+
+  /** Change the grid density. All chunks share the one geometry. */
+  setResolution(quads: number): void {
+    if (quads === this.quads) return;
+    const old = this.meshes[0].geometry;
+    const g = chunkGeometry(quads);
+    for (const m of this.meshes) m.geometry = g;
+    if (this.quads) old.dispose();
+    this.quads = quads;
+  }
+
+  private makeMaterial(): MeshLambertNodeMaterial {
+    const { height, clim, overlay, detail } = this.fields;
+    const { tempK, detailOn, aoOn } = this;
+
+    const crWeights = (f: Node): Node[] => [
+      f.mul(-0.5).add(1).mul(f).sub(0.5).mul(f),
+      f.mul(1.5).sub(2.5).mul(f).mul(f).add(1),
+      f.mul(-1.5).add(2).mul(f).add(0.5).mul(f),
+      f.mul(0.5).sub(0.5).mul(f).mul(f),
+    ];
+
+    /** Display height at grid coordinates g: Catmull-Rom over the sim texels, plus detail. */
+    const heightAt = Fn(([g]: [Node]) => {
+      const p = clamp(g, 0, N - 1);
+      const i = floor(p);
+      const f = p.sub(i);
+      const wx = crWeights(f.x),
+        wy = crWeights(f.y);
+      let sum: Node = float(0);
+      for (let b = 0; b < 4; b++)
+        for (let a = 0; a < 4; a++) {
+          const c = ivec2(clamp(i.add(vec2(a - 1, b - 1)), 0, N - 1));
+          sum = sum.add(textureLoad(height, c).r.mul(wx[a].mul(wy[b])));
+        }
+      const mask = texture(clim, g.add(0.5).div(N)).level(0).b;
+      const d = texture(detail, g.div(DETAIL_HEIGHT_SPAN))
+        .level(0)
+        .a.sub(0.5)
+        .mul(2 * DETAIL_HEIGHT_AMP);
+      return sum.add(d.mul(mask).mul(detailOn));
+    });
+
+    // ---- vertex stage ----
+    const world = modelWorldMatrix.mul(vec4(positionGeometry, 1));
+    const g = world.xz.add(HALF);
+    const e = 0.25;
+    const h = heightAt(g);
+    const hx = heightAt(g.add(vec2(e, 0)));
+    const hz = heightAt(g.add(vec2(0, e)));
+    const vG = varying(g, 'vGrid');
+    const vH = varying(h, 'vHeight');
+    const vN = varying(normalize(vec3(h.sub(hx), e, h.sub(hz))), 'vNormalW');
+
+    const mat = new MeshLambertNodeMaterial();
+    mat.positionNode = vec3(positionGeometry.x, h, positionGeometry.z);
+    const nW = normalize(vN);
+    mat.normalNode = transformNormalToView(nW);
+
+    // ---- fragment stage: biome color from smooth inputs ----
+    const uv = vG.add(0.5).div(N);
+    const cl = texture(clim, uv);
+    const ov = texture(overlay, uv);
+    const hum = cl.r;
+    const t = tempK.add(vG.y.div(N).sub(0.5).mul(0.16)).sub(max(vH, 0).mul(0.02));
+    const sl = length(nW.xz).div(max(nW.y, 0.05));
+
+    const patch = texture(detail, vG.div(34)).r; // soft tended patches
+    const speck = texture(detail, vG.div(3)).g; // fine grain
+    const bands = texture(detail, vG.div(21)).b; // warp for rock strata
+
+    /** A three-step ramp chosen by the patch noise: shadow side, mid, light. */
+    const ramp = (lo: string, mid: string, hi: string): Node => {
+      const v = patch.sub(0.5).mul(detailOn).mul(1.7);
+      return mix(mix(color(mid), color(lo), clamp(v.negate(), 0, 1)), color(hi), clamp(v, 0, 1));
+    };
+    const grass = ramp('#4f7d3a', '#7cb246', '#a9cf6a');
+    const forest = ramp('#295c33', '#3f8b3b', '#5f9e45');
+    const taiga = ramp('#1d4433', '#2f6a46', '#4c8061');
+    const steppe = ramp('#8c8747', '#b8b25c', '#d8cf86');
+    const desert = ramp('#a9814a', '#d8b06a', '#ecc98a');
+    const sand = ramp('#c9ad74', '#ead59c', '#f4e3b4');
+    const tundra = ramp('#6a6f4c', '#94996c', '#b0b384');
+    const snow = ramp('#b9c6dd', '#eef2fa', '#ffffff');
+
+    let c: Node = mix(desert, steppe, sst(0.15, 0.35, hum));
+    c = mix(c, grass, sst(0.35, 0.6, hum));
+    c = mix(c, mix(forest, taiga, sst(0.46, 0.38, t)), sst(0.6, 0.95, hum));
+    c = mix(c, tundra, sst(0.32, 0.22, t));
+    c = mix(c, sand, sst(1.1, 0.45, vH).mul(sst(0.85, 0.55, sl)));
+
+    // Rock on steep ground, with faint strata that follow height.
+    const strata = sin(vH.mul(2.6).add(bands.mul(9)))
+      .mul(0.5)
+      .add(0.5);
+    const rockBase = mix(color('#8b8279'), color('#aaa8a3'), sst(0.34, 0.26, t));
+    const rock = mix(rockBase.mul(0.93), rockBase.mul(1.05), mix(float(0.5), strata, detailOn));
+    c = mix(c, rock, sst(0.9, 1.7, sl));
+    // The snow line wanders a little with the patch noise so it does not follow a contour.
+    const snowT = t.add(patch.sub(0.5).mul(0.03).mul(detailOn));
+    c = mix(c, snow, sst(0.14, 0.06, snowT).mul(float(1).sub(sst(2.0, 3.2, sl).mul(0.4))));
+
+    // Seabed and lake floors.
+    const bed = mix(color('#cdbd8c'), color('#6f806b'), sst(0, 8, vH.negate()));
+    c = mix(c, bed, sst(0.15, -0.25, vH));
+
+    // Rivers, farms, lots and roads are tints for now. They get real geometry in M2 and M4.
+    c = mix(c, color('#5aa9e0'), sst(0.25, 0.6, ov.a).mul(0.9));
+    const cell = ivec2(clamp(floor(vG.add(0.5)), 0, N - 1));
+    const farmType = textureLoad(overlay, cell).g.mul(3).add(0.5).floor();
+    const plot = fract(float(cell.x.add(cell.y)).mul(0.5)).mul(2); // checker 0 or 1
+    const farmCol = mix(
+      mix(color('#e3cb74'), color('#97c257'), step(1.5, farmType)),
+      color('#b38f5c'),
+      step(2.5, farmType),
+    ).mul(mix(float(1), float(0.9), plot));
+    // Soften plot edges a little so fields read as tended, not tiled.
+    const edge = vG.add(0.5).fract().sub(0.5).abs();
+    const inPlot = sst(0.5, 0.42, max(edge.x, edge.y));
+    c = mix(c, farmCol, step(0.5, farmType).mul(inPlot.mul(0.25).add(0.75)));
+    c = mix(c, color('#b9b096'), sst(0.3, 0.7, ov.b).mul(0.8));
+    c = mix(
+      c,
+      mix(color('#b89d6b'), color('#d9d0b8'), sst(0.4, 0.6, ov.r)),
+      sst(0.16, 0.3, ov.r).mul(0.9),
+    );
+
+    // Fine grain, strongest on bare ground.
+    c = c.mul(mix(float(1), speck.mul(0.16).add(0.92), detailOn));
+
+    mat.colorNode = c;
+    mat.aoNode = mix(float(1), cl.g, aoOn);
+    return mat;
+  }
+}
