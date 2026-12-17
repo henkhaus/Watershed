@@ -30,6 +30,7 @@ const {
   screenCoordinate,
   screenUV,
   smoothstep,
+  step,
   uniform,
   vec2,
   vec3,
@@ -102,8 +103,13 @@ export class Post {
     const distAt = (uv: Node): Node =>
       this.near.mul(this.far).div(this.far.sub(depth.sample(uv).r.mul(this.far.sub(this.near))));
     // 0 where the picture is sharp, 1 where it is fully soft.
-    const softAt = (uv: Node): Node =>
-      smoothstep(0.08, 0.85, abs(distAt(uv).sub(this.focus)).div(this.focus));
+    // The sky is left alone: blurring it turned each star into a ring of dots.
+    const softAt = (uv: Node): Node => {
+      const d = distAt(uv);
+      return smoothstep(0.08, 0.85, abs(d.sub(this.focus)).div(this.focus)).mul(
+        step(d, this.far.mul(0.5)),
+      );
+    };
 
     let c: Node = color;
     if (q.tiltShift > 0) {
