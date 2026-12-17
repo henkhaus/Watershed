@@ -4,6 +4,7 @@ import {
   BufferGeometry,
   Group,
   Mesh,
+  MeshBasicNodeMaterial,
   MeshLambertNodeMaterial,
   Sphere,
   Vector3,
@@ -103,6 +104,9 @@ export class Terrain {
   readonly autumn = uniform(0);
   readonly winter = uniform(0);
   private readonly meshes: Mesh[] = [];
+  private readonly casters: Mesh[] = [];
+  /** Draws nothing itself. It only gives the shadow passes a shape. */
+  private readonly caster = new MeshBasicNodeMaterial();
   private quads = 0;
 
   constructor(
@@ -115,11 +119,19 @@ export class Terrain {
         const m = new Mesh(undefined, this.material);
         m.position.set(ci * CHUNK_SIZE - HALF, 0, cj * CHUNK_SIZE - HALF);
         m.receiveShadow = true;
-        m.castShadow = true;
         m.matrixAutoUpdate = false;
         m.updateMatrix();
         this.meshes.push(m);
         this.group.add(m);
+        // Shadows are cast by a much coarser copy of the land. The shadow passes draw the
+        // terrain once per cascade, and at full density that was most of the frame's triangles.
+        const c = new Mesh(undefined, this.caster);
+        c.position.copy(m.position);
+        c.castShadow = true;
+        c.matrixAutoUpdate = false;
+        c.updateMatrix();
+        this.casters.push(c);
+        this.group.add(c);
       }
     this.setResolution(quads);
   }
@@ -131,6 +143,10 @@ export class Terrain {
     const g = chunkGeometry(quads);
     for (const m of this.meshes) m.geometry = g;
     if (this.quads) old.dispose();
+    const oldCaster = this.casters[0].geometry,
+      gc = chunkGeometry(Math.max(16, quads / 4));
+    for (const c of this.casters) c.geometry = gc;
+    if (this.quads) oldCaster.dispose();
     this.quads = quads;
   }
 
@@ -179,6 +195,9 @@ export class Terrain {
 
     const mat = new MeshLambertNodeMaterial();
     mat.positionNode = vec3(positionGeometry.x, h, positionGeometry.z);
+    this.caster.positionNode = vec3(positionGeometry.x, heightAt(g), positionGeometry.z);
+    this.caster.colorWrite = false;
+    this.caster.depthWrite = false;
     const nW = normalize(vN);
     mat.normalNode = transformNormalToView(nW);
 
