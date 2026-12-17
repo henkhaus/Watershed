@@ -11,6 +11,7 @@ export * from './grid';
 export { biomeName } from './biomes';
 export { TIERS, targetNB, tierOf } from './settlements';
 export { hash, sstep, ridged, vnoise } from './noise';
+export { sculpt } from './terrain';
 export type { SculptTool } from './terrain';
 
 /** Everything that can change a world besides the passing of time. Positions are grid cells. */

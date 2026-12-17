@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 
 /**
  * Fixed scenes for visual checks. The draw loop is stopped, the sim is set to a fixed state
- * (seed 20261204, history run to 2026) and exactly one frame is rendered per scene.
+ * (seed 20261204, history run to 2026 in the worker) and exactly one frame is rendered per scene.
  *
  * The untouched island of seed 20261204 tops out near 1,900 m and has no snow, so the ski
  * scene first replays a fixed mountain stroke in the year 900.
@@ -19,11 +19,11 @@ test('fixed scenes', async ({ page }) => {
   });
   await page.goto('/?seed=20261204');
   await page.waitForFunction(() => !!window.__watershed);
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const w = window.__watershed;
     w.stop();
-    w.load(20261204);
-    w.runTo(2026);
+    await w.load(20261204);
+    await w.runTo(2026);
   });
   for (const name of SCENES) {
     const info = await page.evaluate((n) => window.__watershed.scene(n), name);
@@ -32,13 +32,13 @@ test('fixed scenes', async ({ page }) => {
     console.log(`${name}: ${info.note}`);
     await page.screenshot({ path: `screens/${name}.png` });
   }
-  const ski = await page.evaluate(() => {
+  const ski = await page.evaluate(async () => {
     const w = window.__watershed;
-    w.load(20261204);
-    while (w.sim.world.tickCount < 10) w.sim.tick();
-    w.apply({ type: 'beginStroke', x: 150, z: 110 });
+    await w.load(20261204);
+    await w.runTicks(10);
+    void w.apply({ type: 'beginStroke', x: 150, z: 110 });
     for (let n = 0; n < 90; n++)
-      w.apply({
+      void w.apply({
         type: 'sculpt',
         tool: 'mountain',
         x: 150 + n * 0.4,
@@ -47,8 +47,8 @@ test('fixed scenes', async ({ page }) => {
         strength: 1.6,
         dt: 1 / 60,
       });
-    w.apply({ type: 'endStroke' });
-    w.runTo(2026);
+    await w.apply({ type: 'endStroke' });
+    await w.runTo(2026);
     return w.scene('ski-range');
   });
   await page.evaluate(() => window.__watershed.draw());

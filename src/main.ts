@@ -4,10 +4,11 @@ import { DebugRenderer } from './render/debugRenderer';
 import { qualityByName } from './render/quality';
 import { Renderer } from './render/renderer';
 import type { WorldView } from './render/view';
-import { type Command, HALF, N, NN, type SculptTool, Sim, VM, biomeName } from './sim';
+import { type Command, HALF, N, NN, type SculptTool, VM, biomeName } from './sim';
 import { Input } from './ui/input';
 import { Labels } from './ui/labels';
 import { PerfReadout } from './ui/readout';
+import { SimClient } from './worker/client';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const num = (id: string) => +$<HTMLInputElement>(id).value;
@@ -25,7 +26,9 @@ const TOOLS: [Tool, string][] = [
 const canvas = $<HTMLCanvasElement>('c');
 const params = new URLSearchParams(location.search);
 const startSeed = Number(params.get('seed')) || 20261204;
-let sim = new Sim(startSeed);
+// History runs in a worker. `sim.world` is the main thread's mirror of it.
+const sim = new SimClient();
+await sim.load(startSeed);
 let quality = qualityByName(params.get('quality') || localStorage.getItem('watershed.quality'));
 // The M0 debug view stays reachable with ?view=debug.
 // The WebGL2 backend is the default for now because it is the one the screenshots exercise.
@@ -44,7 +47,6 @@ let tool: Tool = 'mountain',
   busy = false,
   tps = 1,
   lastTps = 1,
-  simAcc = 0,
   tod = 9.5,
   dayRun = true,
   running = true;
@@ -90,6 +92,7 @@ function clockUI(): void {
 function setSpeed(v: number): void {
   tps = v;
   if (v) lastTps = v;
+  sim.setSpeed(running && !document.hidden ? v : 0);
   for (const b of $('speed').children)
     b.classList.toggle('on', +(b as HTMLElement).dataset.s! === v);
 }
@@ -131,8 +134,8 @@ function readout(): void {
     `rain ${Math.round(W.RAIN[k] * 900)} mm · settler appeal ${Math.round(Math.min(1, W.SUIT[k]) * 100)}`;
 }
 function doUndo(): void {
-  if (!sim.canUndo() || busy) return;
-  sim.apply({ type: 'undo' });
+  if (!sim.canUndo || busy) return;
+  void sim.apply({ type: 'undo' });
   toast('Undone', 900);
 }
 
@@ -143,7 +146,7 @@ const input = new Input(canvas, $('cmp'), {
   beginStroke() {
     const hit = input.hit;
     if (busy || !hit || tool === 'look') return false;
-    sim.apply({ type: 'beginStroke', x: hit.x + HALF, z: hit.z + HALF });
+    void sim.apply({ type: 'beginStroke', x: hit.x + HALF, z: hit.z + HALF });
     stroke = true;
     return true;
   },
@@ -151,14 +154,11 @@ const input = new Input(canvas, $('cmp'), {
     if (!stroke) return;
     stroke = false;
     toast('Rivers finding their way…');
-    requestAnimationFrame(() => {
-      sim.apply({ type: 'endStroke' });
-      toast('');
-    });
+    void sim.apply({ type: 'endStroke' }).then(() => toast(''));
   },
   cancelStroke() {
     stroke = false;
-    sim.apply({ type: 'undo' });
+    void sim.apply({ type: 'undo' });
   },
   onHover() {
     drawRing();
@@ -221,7 +221,7 @@ for (const id of ['wind', 'rain', 'temp'])
     clearTimeout(climateTimer);
     climateTimer = window.setTimeout(() => {
       if (busy) return;
-      sim.apply(climateFromSliders());
+      void sim.apply(climateFromSliders());
     }, 140);
   });
 for (const id of ['size', 'str']) $(id).addEventListener('input', sliderLabels);
@@ -238,36 +238,32 @@ $('erode').onclick = () => {
   if (busy) return;
   setBusy(true);
   toast('Weathering…');
-  setTimeout(() => {
-    sim.apply({ type: 'weather' });
+  void sim.apply({ type: 'weather' }).then(() => {
     setBusy(false);
     toast('');
-  }, 30);
+  });
 };
-function loadWorld(seed: number): void {
-  sim = new Sim(seed);
+async function loadWorld(seed: number): Promise<void> {
+  // The climate sliders carry over to a new world, as in the prototype.
+  const { windB, rainK, tempK } = climateFromSliders();
+  await sim.load(seed, { windB, rainK, tempK });
   labels.clear();
   view.invalidate();
   shownYear = shownEvents = -1;
-  simAcc = 0;
-  // The climate sliders carry over to a new world, as in the prototype.
-  const c = climateFromSliders();
-  if (c.windB !== 270 || c.rainK !== 0.8 || c.tempK !== 0.6) sim.apply(c);
   $('seedv').textContent = 'Seed ' + seed;
 }
 function newWorld(seed: number): void {
   setBusy(true);
   toast('Raising a world…');
-  setTimeout(() => {
-    loadWorld(seed);
+  void loadWorld(seed).then(() => {
     setBusy(false);
     toast('');
-  }, 30);
+  });
 }
 $('new').onclick = () => newWorld(1 + Math.floor(Math.random() * 1e6));
 $('restart').onclick = () => {
   if (busy) return;
-  sim.apply({ type: 'restartHistory' });
+  void sim.apply({ type: 'restartHistory' });
   toast('History cleared', 1200);
 };
 $('zin').onclick = () => rig.zoomAt(0.7, innerWidth / 2, innerHeight / 2);
@@ -317,19 +313,6 @@ function frame(now: number): void {
   lt = now;
   const W = sim.world;
   input.applyKeys(dt);
-  let simMs = 0;
-  if (!busy && tps) {
-    simAcc += dt * tps;
-    let n = 0;
-    const t0 = performance.now();
-    while (simAcc >= 1 && n < 4) {
-      sim.tick();
-      simAcc--;
-      n++;
-    }
-    if (n) simMs = (performance.now() - t0) / n;
-    if (simAcc > 4) simAcc = 4;
-  }
   rig.update(dt);
   if (dayRun) {
     tod = (tod + (dt * 24) / 360) % 24;
@@ -347,7 +330,7 @@ function frame(now: number): void {
       const radius = num('size'),
         x = hit.x + HALF,
         z = hit.z + HALF;
-      sim.apply({ type: 'sculpt', tool, x, z, radius, strength: num('str') / 5, dt });
+      void sim.apply({ type: 'sculpt', tool, x, z, radius, strength: num('str') / 5, dt });
       view.updateRegion(
         W,
         Math.floor(x - radius) - 2,
@@ -359,13 +342,16 @@ function frame(now: number): void {
     }
   }
   draw(now);
-  perf.record(raw, simMs, now);
+  perf.record(raw, sim.simMs, now);
   requestAnimationFrame(frame);
 }
 
 sliderLabels();
 $('seedv').textContent = 'Seed ' + startSeed;
 toast('');
+setSpeed(tps);
+// History rests while the tab is hidden, as it did when it ran on the frame loop.
+document.addEventListener('visibilitychange', () => setSpeed(tps));
 requestAnimationFrame(frame);
 
 // ---------- stepped clock for screenshots and debugging ----------
@@ -378,21 +364,27 @@ const debug = {
     return sim;
   },
   rig,
-  /** Stop the draw loop so frames are rendered only on request. */
+  /** Stop the draw loop and the history clock, so both move only on request. */
   stop() {
     running = false;
+    sim.setSpeed(0);
   },
   start() {
     if (running) return;
     running = true;
     lt = performance.now();
+    sim.setSpeed(tps);
     requestAnimationFrame(frame);
   },
-  load(seed: number) {
-    loadWorld(seed);
+  load(seed: number): Promise<void> {
+    return loadWorld(seed);
   },
-  apply(cmd: Command) {
-    sim.apply(cmd);
+  apply(cmd: Command): Promise<void> {
+    return sim.apply(cmd);
+  },
+  /** Run history for a number of ticks and wait for the result. */
+  runTicks(ticks: number): Promise<void> {
+    return sim.run({ ticks });
   },
   /** Of eight compass directions, the one with the clearest line of sight down to a point. */
   clearAz(x: number, z: number, el: number): number {
@@ -414,8 +406,8 @@ const debug = {
     }
     return best;
   },
-  runTo(year: number) {
-    while (sim.world.year < year) sim.tick();
+  runTo(year: number): Promise<void> {
+    return sim.run({ untilYear: year });
   },
   setTod(t: number) {
     tod = t;
