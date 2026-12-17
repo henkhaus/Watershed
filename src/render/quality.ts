@@ -1,6 +1,6 @@
 /** One quality preset. Every visual feature can be turned down or off from here. */
 export interface Quality {
-  name: 'high' | 'medium' | 'low';
+  name: 'high' | 'medium' | 'low' | 'retro';
   label: string;
   /** Quads per chunk side. 128 gives a 1024 display grid, 64 gives 512. */
   chunkQuads: number;
@@ -34,6 +34,16 @@ export interface Quality {
   clouds: boolean;
   /** Cloud shadows drifting over the land. */
   cloudShadows: boolean;
+  /** Samples for the tilt-shift blur. 0 turns the lens off. */
+  tiltShift: number;
+  /** Glow on lit windows, sun glints and the brightest snow. */
+  bloom: boolean;
+  /** Color mood by time of day. */
+  grade: boolean;
+  /** Share of the display resolution that is drawn. Below 1 the picture is scaled up. */
+  renderScale: number;
+  /** The prototype's pixel look: scaled up without smoothing, few colors, ordered dither. */
+  retro: boolean;
 }
 
 export const QUALITY: Record<Quality['name'], Quality> = {
@@ -58,6 +68,11 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     foam: true,
     clouds: true,
     cloudShadows: true,
+    tiltShift: 16,
+    bloom: true,
+    grade: true,
+    renderScale: 1,
+    retro: false,
   },
   medium: {
     name: 'medium',
@@ -80,6 +95,11 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     foam: true,
     clouds: true,
     cloudShadows: true,
+    tiltShift: 8,
+    bloom: true,
+    grade: true,
+    renderScale: 1,
+    retro: false,
   },
   low: {
     name: 'low',
@@ -102,6 +122,39 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     foam: false,
     clouds: false,
     cloudShadows: true,
+    tiltShift: 0,
+    bloom: false,
+    grade: false,
+    renderScale: 1,
+    retro: false,
+  },
+  // The prototype's look as its own preset: a third of the resolution, simple lighting.
+  retro: {
+    name: 'retro',
+    label: 'Retro',
+    chunkQuads: 64,
+    cascades: 1,
+    shadowMapSize: 1024,
+    pixelRatioCap: 1,
+    ao: true,
+    detail: false,
+    treeShadows: true,
+    townShadows: true,
+    routeDetail: false,
+    maxTrees: 12000,
+    treeDetailDist: 0,
+    wind: true,
+    grass: 0,
+    antialias: false,
+    ripples: true,
+    foam: true,
+    clouds: true,
+    cloudShadows: true,
+    tiltShift: 0,
+    bloom: false,
+    grade: false,
+    renderScale: 1 / 3,
+    retro: true,
   },
 };
 

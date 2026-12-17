@@ -195,5 +195,43 @@ test('fixed scenes', async ({ page }) => {
       await page.screenshot({ path: `screens/${name}.png` });
     }
   }
+  // SHOTS_POST=1: the same low view over the largest city with the lens on and off, through
+  // the day, and in the Retro mode.
+  if (process.env.SHOTS_POST) {
+    const one = process.env.SHOTS_POST;
+    const off = { tiltShift: 0, bloom: false, grade: false };
+    const views: [string, string, object, number][] = [
+      ['post-on', 'high', {}, 17.9],
+      ['post-off', 'high', off, 17.9],
+      ['post-morning', 'high', {}, 7.2],
+      ['post-noon', 'high', {}, 12.5],
+      ['post-night', 'high', {}, 21.5],
+      ['post-night-off', 'high', off, 21.5],
+      ['post-medium', 'medium', {}, 17.9],
+      ['post-low', 'low', {}, 17.9],
+      ['post-retro', 'retro', {}, 17.9],
+      ['post-retro-noon', 'retro', {}, 12.5],
+    ];
+    for (const [name, preset, over, tod] of views) {
+      if (one !== '1' && one !== name) continue;
+      await page.evaluate(
+        ([preset, over, tod]) => {
+          const w = window.__watershed,
+            W = w.sim.world,
+            s = W.setts.filter((s) => !s.ruin).sort((a, b) => b.pop - a.pop)[0],
+            x = s.i - 128,
+            z = s.j - 128;
+          w.setQuality(preset as string, over as object);
+          w.setTod(tod as number);
+          w.rig.jump(x, z, w.clearAz(x, z, 0.38), 0.38, 30);
+          w.draw();
+          w.draw();
+        },
+        [preset, over, tod] as const,
+      );
+      await page.screenshot({ path: `screens/${name}.png` });
+    }
+    await page.evaluate(() => window.__watershed.setQuality('high'));
+  }
   expect(errors).toEqual([]);
 });

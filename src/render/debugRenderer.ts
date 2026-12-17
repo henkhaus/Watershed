@@ -110,6 +110,7 @@ function gridGeometry(): BufferGeometry {
  * lines, boxes for buildings and simple trees. It reads the world and never writes it.
  */
 export class DebugRenderer implements WorldView {
+  shaping = false;
   readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly U = {

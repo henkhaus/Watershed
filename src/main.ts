@@ -1,7 +1,7 @@
 import './ui/style.css';
 import { CameraRig, hAt } from './render/camera';
 import { DebugRenderer } from './render/debugRenderer';
-import { qualityByName } from './render/quality';
+import { type Quality, qualityByName } from './render/quality';
 import { Renderer } from './render/renderer';
 import type { WorldView } from './render/view';
 import { type Command, HALF, N, NN, type SculptTool, VM, biomeName } from './sim';
@@ -29,7 +29,12 @@ const startSeed = Number(params.get('seed')) || 20261204;
 // History runs in a worker. `sim.world` is the main thread's mirror of it.
 const sim = new SimClient();
 await sim.load(startSeed);
-let quality = qualityByName(params.get('quality') || localStorage.getItem('watershed.quality'));
+// `?post=0` draws without the lens, bloom and grade, to see what they cost on a given machine.
+const plain = (q: Quality): Quality =>
+  params.get('post') === '0' ? { ...q, tiltShift: 0, bloom: false, grade: false } : q;
+let quality = plain(
+  qualityByName(params.get('quality') || localStorage.getItem('watershed.quality')),
+);
 // The M0 debug view stays reachable with ?view=debug.
 // The WebGL2 backend is the default for now because it is the one the screenshots exercise.
 // ?webgpu=1 switches to WebGPU where the browser has it.
@@ -279,7 +284,7 @@ $<HTMLInputElement>('tod').addEventListener('input', () => {
 const qualitySel = $<HTMLSelectElement>('quality');
 qualitySel.value = quality.name;
 qualitySel.onchange = () => {
-  quality = qualityByName(qualitySel.value);
+  quality = plain(qualityByName(qualitySel.value));
   localStorage.setItem('watershed.quality', quality.name);
   view.setQuality(quality);
 };
@@ -305,6 +310,7 @@ function draw(now: number, force = false): void {
   view.setTime(animT);
   rig.place();
   view.sync(W, now, force);
+  view.shaping = stroke;
   view.render(rig);
   $('needle').style.transform = `rotate(${rig.az}rad)`;
   labels.update(W, rig, canvas.clientWidth, canvas.clientHeight);
@@ -387,6 +393,11 @@ const debug = {
   },
   load(seed: number): Promise<void> {
     return loadWorld(seed);
+  },
+  /** Switch preset, with optional overrides of single settings, for comparing effects. */
+  setQuality(name: string, over: Partial<Quality> = {}): void {
+    quality = { ...qualityByName(name), ...over };
+    view.setQuality(quality);
   },
   apply(cmd: Command): Promise<void> {
     return sim.apply(cmd);

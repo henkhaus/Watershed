@@ -24,6 +24,7 @@ import { Fields } from './terrain/fields';
 import { displayHeight } from './terrain/heightField';
 import { Terrain } from './terrain/terrain';
 import type { WorldView } from './view';
+import { Post } from './post/post';
 import { Towns } from './towns/towns';
 import { Grass } from './vegetation/grass';
 import { type Season, Trees } from './vegetation/trees';
@@ -72,6 +73,9 @@ export class Renderer implements WorldView {
   private readonly trees: Trees;
   private readonly grass: Grass;
   private readonly towns: Towns;
+  private readonly post: Post;
+  /** True while a sculpt stroke is in progress. The lens clears so the brush stays sharp. */
+  shaping = false;
   private readonly networks: Networks;
   private world: World | null = null;
   private now = 0;
@@ -114,6 +118,7 @@ export class Renderer implements WorldView {
       );
     this.trees = new Trees(q, ground);
     this.grass = new Grass(q, ground, this.trees.time, this.trees.windOn);
+    this.post = new Post(renderer, this.scene);
     this.towns = new Towns(ground);
     this.networks = new Networks(ground);
     this.towns.setShadows(this.q.townShadows);
@@ -169,7 +174,8 @@ export class Renderer implements WorldView {
     const backend = (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend
       ? 'WebGPU'
       : 'WebGL2';
-    return `${backend} · ${this.q.label}`;
+    const r = this.renderer.info.render;
+    return `${backend} · ${this.q.label} · ${r.drawCalls} draws · ${(r.triangles / 1e6).toFixed(2)} M tris`;
   }
 
   private applyQualityUniforms(): void {
@@ -180,7 +186,13 @@ export class Renderer implements WorldView {
     this.water.setDetail(this.q.detail);
     this.sky.cloudsOn.value = this.q.clouds ? 1 : 0;
     this.cloudShade.value = this.q.cloudShadows ? CLOUD_SHADE : 0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap));
+    // Retro draws a third of the CSS size whatever the display, as the prototype did.
+    this.renderer.setPixelRatio(
+      this.q.retro
+        ? this.q.renderScale
+        : Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap) * this.q.renderScale,
+    );
+    this.renderer.domElement.style.imageRendering = this.q.retro ? 'pixelated' : '';
   }
 
   private applyShadows(): void {
@@ -296,6 +308,7 @@ export class Renderer implements WorldView {
       new Color().setRGB(s.zenith[0], s.zenith[1], s.zenith[2], SRGBColorSpace),
       this.hazeColor.value,
     );
+    this.post.setTime(tod);
     this.towns.lightsOn.value = s.lightsOn;
     this.terrain.lightsOn.value = s.lightsOn;
   }
@@ -354,6 +367,6 @@ export class Renderer implements WorldView {
       );
       if (this.csm.camera) this.csm.updateFrustums();
     }
-    this.renderer.render(this.scene, cam);
+    this.post.render(this.q, cam, rig.dist, rig.viewH, rig.el, this.shaping);
   }
 }
