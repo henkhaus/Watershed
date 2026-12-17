@@ -35,3 +35,5 @@ npm run format     # Prettier
 Add `?seed=1234` to the address to open a particular world. Press the backtick key for the frame-time readout.
 
 Other address options: `?quality=high|medium|low`, `?webgpu=1` to use the WebGPU backend, `?view=debug` for the M0 debug view.
+
+History runs in a Web Worker (`src/worker`). The page keeps a mirror of the world and receives diffs. `SHOTS_ONLY=river-mouth npm run shots` renders one scene, and `SHOTS_EXTRA=1` adds three looks toward the horizon for checking the sky.
