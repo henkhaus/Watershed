@@ -147,6 +147,7 @@ export class Water {
     this.riverGeo.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
     this.riverGeo.setAttribute('uv', new BufferAttribute(new Float32Array(6), 2));
     this.riverGeo.setAttribute('fade', new BufferAttribute(new Float32Array(3), 1));
+    this.riverGeo.setAttribute('blend', new BufferAttribute(new Float32Array(3).fill(1), 1));
     this.rivers = new Mesh(this.riverGeo, this.riverMaterial());
     this.rivers.frustumCulled = false;
     this.rivers.receiveShadow = true;
@@ -189,7 +190,7 @@ export class Water {
 
   private surface(s: Surface): MeshPhongNodeMaterial {
     const mat = new MeshPhongNodeMaterial({ transparent: true, shininess: 70 });
-    mat.specular = new Color(0.22, 0.22, 0.2);
+    mat.specular = new Color(0.15, 0.15, 0.14);
     mat.depthWrite = false;
     const dist = cameraPosition.sub(positionWorld).length();
     // Ripples calm down with distance so far water stays a clean sheet of color.
@@ -203,15 +204,25 @@ export class Water {
     const band = sin(s.depth.mul(7).add(this.time.mul(0.9)).add(grain.mul(5)))
       .mul(0.5)
       .add(0.5);
-    const edge = sst(0.09, 0.0, s.depth);
-    const surf = sst(0.55, 0.1, s.depth).mul(sst(0.62, 0.9, band.mul(0.6).add(grain.mul(0.5))));
-    const foam = clamp(edge.mul(0.7).add(surf.mul(0.5)), 0, 1).mul(this.foamOn);
+    // The foam line sits a little way out, not on the waterline itself, and only where there
+    // is water: the sheet is fully clear at zero depth, so the line where it meets the sand
+    // can never show or shimmer.
+    const wet = sst(0.0, 0.1, s.depth);
+    const edge = sst(0.02, 0.07, s.depth).mul(sst(0.2, 0.09, s.depth));
+    const surf = sst(0.4, 0.12, s.depth).mul(sst(0.66, 0.92, band.mul(0.6).add(grain.mul(0.5))));
+    const foam = clamp(edge.mul(0.55).add(surf.mul(0.3)), 0, 1)
+      .mul(wet)
+      .mul(this.foamOn);
 
     const body = mix(color(s.shallow), color(s.deep), sst(0.2, s.deepAt, s.depth));
     mat.colorNode = mix(body.mul(float(1).sub(fres)), vec3(0.96, 0.98, 1), foam);
     mat.emissiveNode = sky.mul(fres).mul(float(1).sub(foam));
     // Clear in the shallows, so sand and reeds show through, then solid.
-    mat.opacityNode = clamp(max(mix(0.42, 1, sst(0, 2.4, s.depth)).add(fres.mul(0.3)), foam), 0, 1);
+    mat.opacityNode = clamp(
+      max(mix(0.62, 1, sst(0, 2.0, s.depth)).add(fres.mul(0.3)), foam),
+      0,
+      1,
+    ).mul(wet);
     return mat;
   }
 
@@ -232,7 +243,9 @@ export class Water {
     const body = mix(color('#2f80d2'), color('#5aa9e0'), glide).mul(
       mix(float(0.86), float(1.04), sst(0.9, 0.2, across)),
     );
-    mat.colorNode = body.mul(float(1).sub(fres.mul(0.4)));
+    // Toward its end a reach takes the color of the water it joins, then dissolves into it.
+    const joined = mix(color('#5cc6cf'), body, sst(0.15, 0.85, attribute('blend', 'float')));
+    mat.colorNode = joined.mul(float(1).sub(fres.mul(0.4)));
     mat.emissiveNode = sky.mul(fres.mul(0.4));
     mat.opacityNode = sst(1, 0.72, across).mul(fade).mul(0.94);
     return mat;
@@ -243,8 +256,15 @@ export class Water {
     this.horizon.value.copy(horizon);
   }
 
-  private ground(W: World, gx: number, gz: number): number {
-    return displayHeight(W, this.fields.detailData, this.fields.mask, this.detailOn, gx, gz);
+  private ground(_W: World, gx: number, gz: number): number {
+    return displayHeight(
+      this.fields.heightData,
+      this.fields.detailData,
+      this.fields.mask,
+      this.detailOn,
+      gx,
+      gz,
+    );
   }
 
   /** Rebuild lakes and rivers after the terrain or its water changed. */
@@ -292,6 +312,7 @@ export class Water {
     const pos: number[] = [],
       uvs: number[] = [],
       fade: number[] = [],
+      blend: number[] = [],
       idx: number[] = [];
     const a = new Vector3(),
       side = new Vector3();
@@ -352,10 +373,10 @@ export class Water {
           l = Math.hypot(p.x - q.x, p.z - q.z) || 1;
         for (let e = 1; e <= 2; e++)
           pts.push({
-            x: p.x + ((p.x - q.x) / l) * 0.6 * e,
-            z: p.z + ((p.z - q.z) / l) * 0.6 * e,
+            x: p.x + ((p.x - q.x) / l) * 0.45 * e,
+            z: p.z + ((p.z - q.z) / l) * 0.45 * e,
             w: p.w * (1 + 0.25 * e),
-            t: p.t + 0.6 * e,
+            t: p.t + 0.45 * e,
           });
       }
       // Heights: just above the carved bed, never rising downstream, level with still water.
@@ -370,12 +391,14 @@ export class Water {
           g = this.ground(W, p.x, p.z);
         let y = g + 0.5 * CV[k] + 0.03;
         run = Math.min(run, y);
-        y = Math.max(run, g + 0.03);
+        // Never under the ground, and never under the sea where a channel is cut below it.
+        y = Math.max(run, g + 0.03, 0.03);
         if (still !== null) {
-          // Ease to the still water's level over the last cell and a half.
+          // Ease to the still water's level over the last cell and a half, but never dip
+          // under the beach on the way: sand must not cut a river off from the sea.
           const e = Math.max(0, Math.min(1, (p.t - (n - 2.5)) / 1.5));
-          y = y + (still + 0.03 - y) * e;
-          if (p.t >= n - 1) y = still + 0.03;
+          y = Math.max(y + (still + 0.03 - y) * e, g + 0.03, still + 0.03);
+          if (p.t >= n - 1) y = Math.max(still, g) + 0.03;
         }
         const pn = pts[Math.min(pts.length - 1, q + 1)],
           pp = pts[Math.max(0, q - 1)];
@@ -385,7 +408,9 @@ export class Water {
         // Fade in at the source and out where the reach joins other water.
         let f = Math.min(1, p.t / 1.2);
         const toEnd = pts[pts.length - 1].t - p.t;
-        if (path.end === 'water') f *= Math.min(1, toEnd / 1.6);
+        // 1 along the reach, falling to 0 where it joins still water.
+        const bl = path.end === 'water' ? Math.min(1, toEnd / 2.2) : 1;
+        if (path.end === 'water') f *= Math.min(1, toEnd / 1.2);
         else if (path.end === 'river') f *= Math.min(1, toEnd / 0.9);
         pos.push(
           p.x - HALF - side.x,
@@ -397,6 +422,7 @@ export class Water {
         );
         uvs.push(-1, dist, 1, dist);
         fade.push(f, f);
+        blend.push(bl, bl);
         if (q) {
           const v = base + q * 2;
           idx.push(v - 2, v, v - 1, v - 1, v, v + 1);
@@ -410,6 +436,7 @@ export class Water {
     );
     g.setAttribute('uv', new BufferAttribute(new Float32Array(uvs.length ? uvs : [0, 0]), 2));
     g.setAttribute('fade', new BufferAttribute(new Float32Array(fade.length ? fade : [0]), 1));
+    g.setAttribute('blend', new BufferAttribute(new Float32Array(blend.length ? blend : [1]), 1));
     const nrm = new Float32Array(Math.max(3, pos.length));
     for (let q = 1; q < nrm.length; q += 3) nrm[q] = 1;
     g.setAttribute('normal', new BufferAttribute(nrm, 3));

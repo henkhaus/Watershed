@@ -121,8 +121,15 @@ export class Props {
   }
 
   /** Ground height under a grid position, matching the displayed terrain. */
-  private ground(W: World, gx: number, gz: number): number {
-    return displayHeight(W, this.fields.detailData, this.fields.mask, this.detailOn, gx, gz);
+  private ground(_W: World, gx: number, gz: number): number {
+    return displayHeight(
+      this.fields.heightData,
+      this.fields.detailData,
+      this.fields.mask,
+      this.detailOn,
+      gx,
+      gz,
+    );
   }
 
   updateLines(W: World): void {

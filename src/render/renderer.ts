@@ -28,7 +28,6 @@ import { Water } from './water/water';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Node = any;
 const {
-  cameraPosition,
   clamp,
   dot,
   exp,
@@ -39,7 +38,6 @@ const {
   normalize,
   positionView,
   positionWorld,
-  pow,
   smoothstep,
   uniform,
 } = TSL as unknown as Record<string, Node>;
@@ -77,7 +75,9 @@ export class Renderer implements WorldView {
   // Haze.
   private readonly hazeColor = uniform(new Color());
   private readonly hazeGlow = uniform(new Color());
-  private readonly hazeSun = uniform(new Vector3(0, 1, 0));
+  private readonly hazeSun = new Vector3(0, 1, 0);
+  /** Direction to the sun in view space, refreshed every frame. */
+  private readonly hazeSunView = uniform(new Vector3(0, 1, 0));
   private readonly hazeNear = uniform(200);
   private readonly hazeDensity = uniform(0.001);
   private readonly hazeFar = uniform(2000);
@@ -111,7 +111,10 @@ export class Renderer implements WorldView {
       .sub(exp(max(d.sub(this.hazeNear), 0).mul(this.hazeDensity).mul(low).negate()))
       .mul(0.7);
     const farFade = smoothstep(this.hazeFar.mul(0.4), this.hazeFar, d);
-    const toward = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), this.hazeSun), 0), 5);
+    // Built in view space and without pow: on instanced meshes the world-space form of this
+    // term came out undefined and turned trees pale at night.
+    const t1 = max(dot(normalize(positionView), this.hazeSunView), 0);
+    const toward = t1.mul(t1).mul(t1).mul(t1).mul(t1);
     (this.scene as unknown as { fogNode: Node }).fogNode = fog(
       this.hazeColor.add(this.hazeGlow.mul(toward)),
       clamp(max(haze, farFade), 0, 1),
@@ -259,7 +262,7 @@ export class Renderer implements WorldView {
     this.hazeColor.value.setRGB(s.horizon[0], s.horizon[1], s.horizon[2], SRGBColorSpace);
     // A warm glow in the haze toward a low sun. Nothing at noon or at night.
     this.hazeGlow.value.setRGB(0.5, 0.3, 0.12).multiplyScalar(s.gold * 0.9);
-    this.hazeSun.value.copy(s.sun);
+    this.hazeSun.copy(s.sun);
     this.water.setSky(
       new Color().setRGB(s.zenith[0], s.zenith[1], s.zenith[2], SRGBColorSpace),
       this.hazeColor.value,
@@ -285,6 +288,8 @@ export class Renderer implements WorldView {
     this.hazeNear.value = rig.dist * 1.05 + 30;
     this.hazeDensity.value = 1 / (rig.dist * 3 + 480);
     this.hazeFar.value = rig.dist + 1900;
+    cam.updateMatrixWorld();
+    this.hazeSunView.value.copy(this.hazeSun).transformDirection(cam.matrixWorldInverse);
     this.sky.mesh.position.copy(cam.position);
     const dir = this.sun.userData.dir as { x: number; y: number; z: number } | undefined;
     if (dir) {
@@ -299,7 +304,13 @@ export class Renderer implements WorldView {
     }
     if (this.csm) {
       // Shadows only need to reach as far as the land in view.
-      this.csm.maxFar = Math.min(1400, rig.dist * 1.9 + 120);
+      // Stepped, so the cascades are not re-split on every frame of a zoom. That showed as a
+      // shimmer on flat, bright ground until the camera came to rest.
+      const want = Math.min(1400, rig.dist * 1.9 + 120);
+      this.csm.maxFar = Math.min(
+        1400,
+        120 * 1.25 ** Math.ceil(Math.log(want / 120) / Math.log(1.25)),
+      );
       if (this.csm.camera) this.csm.updateFrustums();
     }
     this.renderer.render(this.scene, cam);

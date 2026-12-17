@@ -36,8 +36,11 @@ describe('display height', () => {
       const x = 20 + ((n * 37.3) % 200),
         z = 20 + ((n * 91.7) % 200);
       const base = catmullRom(W.HD, x, z);
-      moved = Math.max(moved, Math.abs(displayHeight(W, detail, none, true, x, z) - base));
-      maxDetail = Math.max(maxDetail, Math.abs(displayHeight(W, detail, all, true, x, z) - base));
+      moved = Math.max(moved, Math.abs(displayHeight(W.HD, detail, none, true, x, z) - base));
+      maxDetail = Math.max(
+        maxDetail,
+        Math.abs(displayHeight(W.HD, detail, all, true, x, z) - base),
+      );
     }
     expect(moved).toBe(0);
     expect(maxDetail).toBeGreaterThan(0.01);

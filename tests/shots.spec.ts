@@ -59,20 +59,36 @@ test('fixed scenes', async ({ page }) => {
     console.log(`ski-range: ${ski.note}`);
     await page.screenshot({ path: 'screens/ski-range.png' });
   }
-  // Optional looks toward the horizon, to check the sky. Not part of the fixed scenes.
+  // Optional extra views: toward the horizon to check the sky, and the whole island after dark.
+  // Not part of the fixed scenes.
   if (process.env.SHOTS_EXTRA)
-    for (const [name, tod] of [
-      ['extra-sky-day', 15],
-      ['extra-sky-dusk', 19],
-      ['extra-sky-night', 23],
+    for (const [name, tod, el, viewH] of [
+      ['extra-sky-day', 15, 0.07, 46],
+      ['extra-sky-dusk', 19, 0.07, 46],
+      ['extra-sky-night', 23, 0.07, 46],
+      ['extra-overview-dusk', 19.6, 0.7, 300],
+      ['extra-overview-night', 23, 0.7, 300],
+      ['extra-coast', 10, 1.25, 18],
+      ['extra-coast-wide', 10, 1.1, 60],
     ] as const) {
-      await page.evaluate((t) => {
-        const w = window.__watershed;
-        w.setTod(t);
-        w.rig.jump(20, 10, Math.PI * 1.2, 0.07, 46);
-        w.draw();
-        w.draw();
-      }, tod);
+      // SHOTS_EXTRA=1 takes them all, SHOTS_EXTRA=name takes one.
+      if (process.env.SHOTS_EXTRA !== '1' && process.env.SHOTS_EXTRA !== name) continue;
+      await page.evaluate(
+        ([t, e, v]) => {
+          const w = window.__watershed;
+          w.setTod(t);
+          if (e > 1) {
+            // Straight down on the largest river mouth, for shorelines and river ends.
+            w.scene('river-mouth');
+            w.setTod(t);
+            w.rig.jump(w.rig.tgt.x, w.rig.tgt.z, Math.PI * 0.25, e, v);
+          } else if (v > 100) w.rig.jump(0, 0, Math.PI * 0.25, e, v);
+          else w.rig.jump(20, 10, Math.PI * 1.2, e, v);
+          w.draw();
+          w.draw();
+        },
+        [tod, el, viewH] as const,
+      );
       await page.screenshot({ path: `screens/${name}.png` });
     }
   expect(errors).toEqual([]);
