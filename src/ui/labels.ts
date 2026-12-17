@@ -47,9 +47,10 @@ export class Labels {
     vis.sort((a, b) => b[0].pop - a[0].pop);
     const boxes: number[][] = [];
     for (const [s, el, x, y] of vis) {
-      const fs = s.ruin ? 12 : [12, 12, 15, 19][s.tier],
-        bw = (el.textContent || '').length * fs * 0.55 + 8,
-        bh = fs * 1.3,
+      const fs = s.ruin ? 11.5 : [11, 12.5, 15, 19][s.tier],
+        // Text, the dot in front of it, and a little air.
+        bw = (el.textContent || '').length * fs * 0.56 + fs + 10,
+        bh = fs * 1.45,
         bx = x - bw / 2,
         by = y - bh;
       if (
@@ -62,6 +63,7 @@ export class Labels {
       el.style.display = 'block';
       const t = s.ruin ? 'r' : String(s.tier);
       if (el.dataset.t !== t) el.dataset.t = t;
+      if (el.dataset.k !== s.type) el.dataset.k = s.type;
       el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
     }
   }
