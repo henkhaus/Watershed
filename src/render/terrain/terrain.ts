@@ -99,6 +99,9 @@ export class Terrain {
   readonly aoOn = uniform(1);
   /** 0 to 1, how strongly towns glow at night. */
   readonly lightsOn = uniform(0);
+  /** Seasons, 0 or 1. Display only. */
+  readonly autumn = uniform(0);
+  readonly winter = uniform(0);
   private readonly meshes: Mesh[] = [];
   private quads = 0;
 
@@ -133,7 +136,7 @@ export class Terrain {
 
   private makeMaterial(): MeshLambertNodeMaterial {
     const { height, clim, overlay, detail } = this.fields;
-    const { tempK, detailOn, aoOn, lightsOn } = this;
+    const { tempK, detailOn, aoOn, lightsOn, autumn, winter } = this;
 
     const crWeights = (f: Node): Node[] => [
       f.mul(-0.5).add(1).mul(f).sub(0.5).mul(f),
@@ -208,6 +211,9 @@ export class Terrain {
     let c: Node = mix(desert, steppe, sst(0.15, 0.35, hum));
     c = mix(c, grass, sst(0.35, 0.6, hum));
     c = mix(c, mix(forest, taiga, sst(0.46, 0.38, t)), sst(0.6, 0.95, hum));
+    // Autumn turns meadows a little golden. Winter fades all growing ground toward straw.
+    c = mix(c, color('#c9b25a'), autumn.mul(0.3).mul(sst(0.3, 0.6, hum)));
+    c = mix(c, color('#b9b08a'), winter.mul(0.5));
     c = mix(c, tundra, sst(0.32, 0.22, t));
     c = mix(c, sand, sst(1.1, 0.45, vH).mul(sst(0.85, 0.55, sl)));
 
@@ -219,7 +225,10 @@ export class Terrain {
     const rock = mix(rockBase.mul(0.93), rockBase.mul(1.05), mix(float(0.5), strata, detailOn));
     c = mix(c, rock, sst(0.9, 1.7, sl));
     // The snow line wanders a little with the patch noise so it does not follow a contour.
-    const snowT = t.add(patch.sub(0.5).mul(0.03).mul(detailOn));
+    // In winter the snow line comes well down the slopes, with a more ragged edge.
+    const snowT = t
+      .add(patch.sub(0.5).mul(winter.mul(0.07).add(0.03)).mul(detailOn))
+      .sub(winter.mul(0.3));
     c = mix(c, snow, sst(0.14, 0.06, snowT).mul(float(1).sub(sst(2.0, 3.2, sl).mul(0.4))));
 
     // Seabed and lake floors.

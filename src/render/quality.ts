@@ -15,6 +15,12 @@ export interface Quality {
   detail: boolean;
   treeShadows: boolean;
   maxTrees: number;
+  /** Trees closer to the camera than this get their full shape. 0 keeps the simple shape. */
+  treeDetailDist: number;
+  /** Wind sway on trees and grass. */
+  wind: boolean;
+  /** Grass tufts near the camera. 0 turns grass and ground clutter off. */
+  grass: number;
   antialias: boolean;
   /** Animated ripples on water. */
   ripples: boolean;
@@ -37,7 +43,10 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     ao: true,
     detail: true,
     treeShadows: true,
-    maxTrees: 22000,
+    maxTrees: 42000,
+    treeDetailDist: 130,
+    wind: true,
+    grass: 7000,
     antialias: true,
     ripples: true,
     foam: true,
@@ -54,7 +63,10 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     ao: true,
     detail: true,
     treeShadows: true,
-    maxTrees: 22000,
+    maxTrees: 26000,
+    treeDetailDist: 85,
+    wind: true,
+    grass: 3500,
     antialias: true,
     ripples: true,
     foam: true,
@@ -71,7 +83,10 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     ao: true,
     detail: false,
     treeShadows: false,
-    maxTrees: 9000,
+    maxTrees: 12000,
+    treeDetailDist: 0,
+    wind: false,
+    grass: 0,
     antialias: false,
     ripples: false,
     foam: false,

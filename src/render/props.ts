@@ -4,7 +4,6 @@ import {
   BufferGeometry,
   Color,
   ConeGeometry,
-  IcosahedronGeometry,
   InstancedMesh,
   LineBasicNodeMaterial,
   LineLoop,
@@ -18,20 +17,19 @@ import {
   Vector3,
 } from 'three/webgpu';
 import { color, uniform, vertexColor } from 'three/tsl';
-import { HALF, MAX_BUILDINGS, N, NN, type World, hash, slope, sstep, temp } from '../sim';
+import { HALF, MAX_BUILDINGS, N, NN, type World, hash } from '../sim';
 import { hAt } from './camera';
 import { type RGB, TOWN_PALETTES } from './palette';
 import type { Quality } from './quality';
 import type { Fields } from './terrain/fields';
 import { displayHeight } from './terrain/heightField';
 
-const MAX_TREES = 22000;
 const MAX_LIGHTS = 12000;
 
 /**
  * Everything that is not terrain or sky, carried over from the M0 debug view and lit by the new
  * lights: routes as lines, box buildings with window
- * lights, simple trees and the brush ring. Trees become real in M3, towns in M4.
+ * lights and the brush ring. Towns become real in M4.
  */
 export class Props {
   readonly lineDim = uniform(1);
@@ -43,9 +41,6 @@ export class Props {
   private readonly walls: InstancedMesh;
   private readonly roofs: InstancedMesh;
   private readonly lamps: InstancedMesh;
-  private readonly conifers: InstancedMesh;
-  private readonly broadleaf: InstancedMesh;
-  private maxTrees = MAX_TREES;
   private detailOn = true;
 
   constructor(
@@ -69,11 +64,6 @@ export class Props {
     const roof = new ConeGeometry(0.38, 0.3, 4);
     roof.rotateY(Math.PI / 4);
     roof.translate(0, 0.15, 0);
-    const cone = new ConeGeometry(0.42, 1.5, 6);
-    cone.translate(0, 0.75, 0);
-    const blob = new IcosahedronGeometry(0.55, 1);
-    blob.scale(1, 0.9, 1);
-    blob.translate(0, 0.75, 0);
     const inst = (g: BufferGeometry, n: number, flat: boolean) => {
       const m = new InstancedMesh(g, new MeshLambertNodeMaterial({ flatShading: flat }), n);
       m.setColorAt(0, new Color(1, 1, 1));
@@ -86,8 +76,6 @@ export class Props {
     };
     this.walls = inst(box, MAX_BUILDINGS, true);
     this.roofs = inst(roof, MAX_BUILDINGS, true);
-    this.conifers = inst(cone, MAX_TREES, false);
-    this.broadleaf = inst(blob, MAX_TREES, false);
 
     // Window lights: small bright boxes that fade in at dusk.
     const lampMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
@@ -115,9 +103,7 @@ export class Props {
   }
 
   setQuality(q: Quality): void {
-    this.maxTrees = Math.min(MAX_TREES, q.maxTrees);
     this.detailOn = q.detail;
-    this.conifers.castShadow = this.broadleaf.castShadow = q.treeShadows;
   }
 
   /** Ground height under a grid position, matching the displayed terrain. */
@@ -239,50 +225,6 @@ export class Props {
     this.roofs.count = nr;
     this.lamps.count = nl;
     for (const m of [this.walls, this.roofs, this.lamps]) {
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    }
-  }
-
-  updateTrees(W: World): void {
-    const { KIND, H, FARM, BUILT, ROAD, RAIN, seed } = W;
-    const M4 = new Matrix4(),
-      Q = new Quaternion(),
-      SV = new Vector3(),
-      PV = new Vector3(),
-      UP = new Vector3(0, 1, 0),
-      tc = new Color();
-    const max = this.maxTrees;
-    let nc = 0,
-      nb = 0;
-    for (let k = 0; k < NN; k++) {
-      if (KIND[k] !== 0 || H[k] < 0.8 || FARM[k] || BUILT[k] || ROAD[k]) continue;
-      const i = k % N,
-        j = (k / N) | 0,
-        t = temp(W, k),
-        hum = RAIN[k];
-      if (t < 0.27 || slope(W, k) > 1.3) continue;
-      if (hash(i, j, seed + 5) > sstep(0.55, 1, hum) * 0.62 + 0.03 * sstep(0.4, 0.6, hum)) continue;
-      const con = t < 0.45,
-        idx = con ? nc++ : nb++;
-      if (idx >= max) continue;
-      const sc = 0.55 + hash(i, j, seed + 9) * 0.6;
-      const ox = (hash(i, j, seed + 6) - 0.5) * 0.8,
-        oz = (hash(i, j, seed + 8) - 0.5) * 0.8;
-      PV.set(i - HALF + ox, this.ground(W, i + ox, j + oz) - 0.06, j - HALF + oz);
-      SV.set(sc, sc * (0.8 + hash(i, j, 3) * 0.5), sc);
-      Q.setFromAxisAngle(UP, hash(i, j, 4) * 6.28);
-      M4.compose(PV, Q, SV);
-      const v = 0.85 + hash(i, j, 11) * 0.3;
-      if (con) tc.setRGB(0.17 * v, 0.37 * v, 0.24 * v, SRGBColorSpace);
-      else tc.setRGB(0.3 * v, 0.53 * v, 0.22 * v, SRGBColorSpace);
-      const m = con ? this.conifers : this.broadleaf;
-      m.setMatrixAt(idx, M4);
-      m.setColorAt(idx, tc);
-    }
-    this.conifers.count = Math.min(nc, max);
-    this.broadleaf.count = Math.min(nb, max);
-    for (const m of [this.conifers, this.broadleaf]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
