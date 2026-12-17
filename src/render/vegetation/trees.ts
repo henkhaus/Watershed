@@ -5,6 +5,7 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MeshBasicNodeMaterial,
   MeshLambertNodeMaterial,
   Quaternion,
   SRGBColorSpace,
@@ -95,6 +96,8 @@ const TRUNK = ['#6b4f3a', '#4f3b2c', '#5d4c38'];
 interface Slot {
   near: InstancedMesh;
   far: InstancedMesh;
+  /** The simple shape again, drawn only into the shadow passes while the full shape shows. */
+  shade: InstancedMesh;
   cap: number;
 }
 
@@ -121,6 +124,7 @@ export class Trees {
   readonly snow = uniform(0);
   private readonly shapes = treeShapes();
   private readonly materials: MeshLambertNodeMaterial[] = [];
+  private readonly shadeMaterials: MeshBasicNodeMaterial[] = [];
   private readonly slots: (Slot | null)[] = new Array(TILES * TILES * SPECIES_COUNT).fill(null);
   private readonly centers: Vector3[] = [];
   private use: Int32Array | null = null;
@@ -135,7 +139,15 @@ export class Trees {
     private readonly ground: (gx: number, gz: number) => number,
   ) {
     this.q = q;
-    for (let sp = 0; sp < SPECIES_COUNT; sp++) this.materials.push(this.material(sp));
+    for (let sp = 0; sp < SPECIES_COUNT; sp++) {
+      this.materials.push(this.material(sp));
+      // Writes nothing to the picture. It only gives the shadow passes a shape that sways.
+      const shade = new MeshBasicNodeMaterial({ side: DoubleSide });
+      shade.positionNode = sway(positionLocal, positionGeometry.y, this.time, this.windOn);
+      shade.colorWrite = false;
+      shade.depthWrite = false;
+      this.shadeMaterials.push(shade);
+    }
     for (let t = 0; t < TILES * TILES; t++)
       this.centers.push(
         new Vector3(((t % TILES) + 0.5) * TILE - HALF, 0, (((t / TILES) | 0) + 0.5) * TILE - HALF),
@@ -161,7 +173,7 @@ export class Trees {
   setQuality(q: Quality): void {
     this.q = q;
     this.windOn.value = q.wind ? 1 : 0;
-    for (const s of this.slots) if (s) s.near.castShadow = s.far.castShadow = q.treeShadows;
+    for (const s of this.slots) if (s) s.far.castShadow = q.treeShadows;
   }
 
   setSeason(season: Season): void {
@@ -204,7 +216,7 @@ export class Trees {
         idx = tile * SPECIES_COUNT + sp;
       let slot = this.slots[idx];
       if (!list.length) {
-        if (slot) slot.near.count = slot.far.count = 0;
+        if (slot) slot.near.count = slot.far.count = slot.shade.count = 0;
         continue;
       }
       if (!slot || slot.cap < list.length) {
@@ -229,12 +241,12 @@ export class Trees {
         arr[n * 3 + 1] = tc.g;
         arr[n * 3 + 2] = tc.b;
       });
-      slot.near.count = slot.far.count = list.length;
+      slot.near.count = slot.far.count = slot.shade.count = list.length;
       slot.near.instanceMatrix.needsUpdate = true;
       tint.needsUpdate = true;
       (slot.far.geometry.attributes.tint as InstancedBufferAttribute).needsUpdate = true;
       slot.near.computeBoundingSphere();
-      slot.far.boundingSphere = slot.near.boundingSphere;
+      slot.far.boundingSphere = slot.shade.boundingSphere = slot.near.boundingSphere;
     }
     if (spots.length) this.centers[tile].y = ySum;
   }
@@ -246,7 +258,9 @@ export class Trees {
       geo.setAttribute('tint', new InstancedBufferAttribute(tint, 3));
       const m = new InstancedMesh(geo, this.materials[species], cap);
       m.count = 0;
-      m.castShadow = this.q.treeShadows;
+      // The full shape never casts. Its shadow comes from the simple shape, which is a
+      // fraction of the triangles and is drawn once per shadow cascade.
+      m.castShadow = far && this.q.treeShadows;
       m.receiveShadow = true;
       this.group.add(m);
       return m;
@@ -255,7 +269,13 @@ export class Trees {
       far = make(true);
     // Both shapes stand in the same places.
     far.instanceMatrix = near.instanceMatrix;
-    return { near, far, cap };
+    const shade = new InstancedMesh(far.geometry, this.shadeMaterials[species], cap);
+    shade.instanceMatrix = near.instanceMatrix;
+    shade.count = 0;
+    shade.castShadow = true;
+    shade.visible = false;
+    this.group.add(shade);
+    return { near, far, shade, cap };
   }
 
   private drop(slot: Slot): void {
@@ -263,6 +283,7 @@ export class Trees {
       this.group.remove(m);
       m.geometry.dispose();
     }
+    this.group.remove(slot.shade);
     slot.near.dispose();
   }
 
@@ -278,6 +299,7 @@ export class Trees {
         if (!s) continue;
         s.near.visible = near && s.near.count > 0;
         s.far.visible = !near && s.far.count > 0;
+        s.shade.visible = s.near.visible && this.q.treeShadows;
       }
     }
   }

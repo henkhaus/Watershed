@@ -29,7 +29,12 @@ const startSeed = Number(params.get('seed')) || 20261204;
 // History runs in a worker. `sim.world` is the main thread's mirror of it.
 const sim = new SimClient();
 await sim.load(startSeed);
-let quality = qualityByName(params.get('quality') || localStorage.getItem('watershed.quality'));
+// `?post=0` draws without the lens, bloom and grade, to see what they cost on a given machine.
+const plain = (q: Quality): Quality =>
+  params.get('post') === '0' ? { ...q, tiltShift: 0, bloom: false, grade: false } : q;
+let quality = plain(
+  qualityByName(params.get('quality') || localStorage.getItem('watershed.quality')),
+);
 // The M0 debug view stays reachable with ?view=debug.
 // The WebGL2 backend is the default for now because it is the one the screenshots exercise.
 // ?webgpu=1 switches to WebGPU where the browser has it.
@@ -279,7 +284,7 @@ $<HTMLInputElement>('tod').addEventListener('input', () => {
 const qualitySel = $<HTMLSelectElement>('quality');
 qualitySel.value = quality.name;
 qualitySel.onchange = () => {
-  quality = qualityByName(qualitySel.value);
+  quality = plain(qualityByName(qualitySel.value));
   localStorage.setItem('watershed.quality', quality.name);
   view.setQuality(quality);
 };

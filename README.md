@@ -34,6 +34,6 @@ npm run format     # Prettier
 
 Add `?seed=1234` to the address to open a particular world. Press the backtick key for the frame-time readout, which also shows draw calls and triangles. The quality menu has High, Medium, Low and Retro, the prototype's pixel look.
 
-Other address options: `?quality=high|medium|low|retro`, `?webgpu=1` to use the WebGPU backend, `?view=debug` for the M0 debug view.
+Other address options: `?quality=high|medium|low|retro`, `?webgpu=1` to use the WebGPU backend, `?post=0` to draw without the lens, bloom and grade, `?view=debug` for the M0 debug view.
 
 History runs in a Web Worker (`src/worker`). The page keeps a mirror of the world and receives diffs. `SHOTS_ONLY=river-mouth npm run shots` renders one scene, `SHOTS_EXTRA=1` adds sky, coast and night views, `SHOTS_VEG=1` adds close views of each kind of growth and the seasons, and `SHOTS_TOWN=1` adds close views of each kind of settlement, and `SHOTS_POST=1` adds one low view with the lens on and off, through the day, and in Retro.
