@@ -15,7 +15,29 @@ function labelText(s: Settlement): string {
 /** Settlement name labels: sized by tier, largest first, hidden when they would collide. */
 export class Labels {
   private readonly els = new Map<Settlement, HTMLDivElement>();
-  constructor(private readonly root: HTMLElement) {}
+  /** Called when a name is clicked, with the settlement and the click position. */
+  onPick: (s: Settlement, x: number, y: number) => void = () => {};
+  constructor(
+    private readonly root: HTMLElement,
+    canvas: HTMLElement,
+  ) {
+    root.addEventListener('click', (e) => {
+      for (const [s, el] of this.els)
+        if (el === e.target) {
+          this.onPick(s, e.clientX, e.clientY);
+          return;
+        }
+    });
+    // Names sit above the canvas. Scrolling over one still pans and zooms the view.
+    root.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        canvas.dispatchEvent(new WheelEvent('wheel', e));
+      },
+      { passive: false },
+    );
+  }
 
   update(W: World, rig: CameraRig, w: number, h: number): void {
     const live = new Set(W.setts);
@@ -51,7 +73,8 @@ export class Labels {
       if (el.textContent !== text) el.textContent = text;
       // Ruins appear at the same zoom as hamlets, so a ruin is never named while the living
       // village beside it is not.
-      const show = s.ruin ? rig.viewH < 90 : s.tier >= 1 || rig.viewH < 90;
+      const fav = s.id === W.favored;
+      const show = s.ruin ? rig.viewH < 90 : fav || s.tier >= 1 || rig.viewH < 90;
       let ok = false;
       if (show) {
         const at = s.ruin ? ruinSpots.get(si) : undefined;
@@ -63,7 +86,9 @@ export class Labels {
       if (ok) vis.push([s, el, ((LV.x + 1) / 2) * w, ((1 - LV.y) / 2) * h]);
       else el.style.display = 'none';
     }
-    vis.sort((a, b) => b[0].pop - a[0].pop);
+    // The favored town's name is placed first, so it is never the one hidden.
+    const rank = (s: Settlement) => (s.id === W.favored ? 1e12 : s.pop);
+    vis.sort((a, b) => rank(b[0]) - rank(a[0]));
     const boxes: number[][] = [];
     for (const [s, el, x, y] of vis) {
       const fs = s.ruin ? 11.5 : [11, 12.5, 15, 19][s.tier],
@@ -83,6 +108,8 @@ export class Labels {
       const t = s.ruin ? 'r' : String(s.tier);
       if (el.dataset.t !== t) el.dataset.t = t;
       if (el.dataset.k !== s.type) el.dataset.k = s.type;
+      const f = s.id === W.favored ? '1' : '0';
+      if (el.dataset.f !== f) el.dataset.f = f;
       el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
     }
   }

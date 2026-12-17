@@ -233,5 +233,37 @@ test('fixed scenes', async ({ page }) => {
     }
     await page.evaluate(() => window.__watershed.setQuality('high'));
   }
+  // SHOTS_FAVOR=1: a fresh history run to 1500, a middling town favored through its name card,
+  // then the same place in the present day.
+  if (process.env.SHOTS_FAVOR) {
+    const name = await page.evaluate(async () => {
+      const w = window.__watershed;
+      await w.load(20261204);
+      await w.runTo(1500);
+      const W = w.sim.world,
+        towns = W.setts.filter((s) => s.type === 'town' && !s.ruin).sort((a, b) => a.pop - b.pop),
+        s = towns[Math.floor(towns.length / 2)],
+        x = s.i - 128,
+        z = s.j - 128;
+      w.setTod(15);
+      w.rig.jump(x, z, w.clearAz(x, z, 0.5), 0.5, 60);
+      w.draw();
+      w.draw();
+      return s.name;
+    });
+    await page.locator('.lbl', { hasText: name }).first().click();
+    await page.screenshot({ path: 'screens/favor-card.png' });
+    await page.locator('#favor').click();
+    await page.waitForFunction(() => window.__watershed.sim.world.favored !== 0);
+    await page.evaluate(() => window.__watershed.draw());
+    await page.screenshot({ path: 'screens/favor-chosen.png' });
+    await page.evaluate(async () => {
+      const w = window.__watershed;
+      await w.runTo(2026);
+      w.draw();
+      w.draw();
+    });
+    await page.screenshot({ path: 'screens/favor-2026.png' });
+  }
   expect(errors).toEqual([]);
 });

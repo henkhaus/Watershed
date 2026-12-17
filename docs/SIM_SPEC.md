@@ -129,3 +129,26 @@ Asked for by Robert after play-testing: new worlds usually came with ranges of n
 - **Every seed gives a different world than before**, including 20261204. The determinism snapshot was updated.
 - **Parity tests.** The prototype can no longer be compared on generation. The tests hand the port's generated heights to the prototype and compare everything after that exactly, as before.
 - The mountain brush is unchanged.
+
+## Intentional changes after M5: favoring a town
+
+Not in the prototype. The player can favor one town at a time (command `favor` with the
+settlement id, or 0 for none). It is a logged command like any other, so replays stay exact.
+While no town is favored, history runs exactly as before; the determinism snapshot did not change.
+
+A favored town, while it stands:
+
+- has 1.8 times the room to grow, and grows at 0.11 a tick where others grow at 0.07;
+- is not held back as a hamlet after 1850, is not drawn down by bigger neighbors, and is never
+  absorbed or emptied out;
+- draws on smaller neighbors as soon as it is larger than they are (others must be 1.5 times larger);
+- is given a road to each of its three nearest neighbors within 70 cells, one every six ticks;
+- is first in line for the railway once it is a village, and for a highway once it is a town.
+
+Only living ordinary towns can be favored. Favoring another town moves the favor. The favor ends
+if the town is ruined or history restarts. Feed lines: "The region begins to look to X" and
+"X goes back to its own pace".
+
+In the app: click a settlement's name to open a small card, then "Favor this town". The favored
+town's name shows a gold star and is always on screen when in view. This adds a click on names
+and changes no existing control; scrolling over a name still pans and zooms.

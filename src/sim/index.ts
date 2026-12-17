@@ -3,7 +3,7 @@ import { N, NN, type World, createWorld, heightAt, refreshDisplayHeight } from '
 import { resetHistory, tick } from './history';
 import { hydro } from './hydrology';
 import { Rng } from './rng';
-import { checkRuins } from './settlements';
+import { checkRuins, favor } from './settlements';
 import { computeSuit } from './suitability';
 import { type SculptTool, droplets, generate, sculpt } from './terrain';
 
@@ -30,7 +30,9 @@ export type Command =
   | { type: 'undo' }
   | { type: 'weather' }
   | { type: 'setClimate'; windB: number; rainK: number; tempK: number }
-  | { type: 'restartHistory' };
+  | { type: 'restartHistory' }
+  /** Favor the town with this id, or none with 0. */
+  | { type: 'favor'; id: number };
 
 /** A command and the tick count at which it was applied. */
 export interface LoggedCommand {
@@ -128,6 +130,9 @@ function applyCommand(W: World, cmd: Command): void {
       W.rainK = cmd.rainK;
       W.tempK = cmd.tempK;
       fullUpdate(W);
+      break;
+    case 'favor':
+      favor(W, cmd.id);
       break;
     case 'restartHistory':
       resetHistory(W);

@@ -5,6 +5,7 @@ import { connect } from './routes';
 import {
   TIERS,
   farms,
+  favorRoad,
   found,
   log,
   placeLots,
@@ -14,6 +15,10 @@ import {
   targetNB,
   tierOf,
 } from './settlements';
+
+/** How much more room a favored town has, and how fast it grows (others: 0.07). */
+const FAVOR_ROOM = 1.8;
+const FAVOR_PACE = 0.11;
 
 /** Clear all settlements and routes and start again at year 800. */
 export function resetHistory(W: World): void {
@@ -26,6 +31,7 @@ export function resetHistory(W: World): void {
   W.rails.clear();
   W.pendingPass.length = 0;
   W.nextId = 0;
+  W.favored = 0;
   W.year = 800;
   W.simR = new Rng(W.seed * 31 + 7);
   W.events.length = 0;
@@ -55,23 +61,27 @@ export function tick(W: World): void {
   const u = sstep(1750, 1980, year),
     u2 = sstep(1650, 1950, year),
     live = setts.filter((s) => !s.ruin);
+  // The favored town, if it still stands. Without one, nothing below differs from the prototype.
+  const fav = W.favored ? (live.find((s) => s.id === W.favored) ?? null) : null;
+  if (W.favored && !fav) W.favored = 0;
 
   // Growth.
   for (const s of live) {
     let eff: number;
     if (s.type === 'town') {
       eff = s.cap * (1 + 3 * u * sstep(300, 1500, s.pop));
-      if (s.tier === 0 && year > 1850) eff *= 0.7;
+      if (s === fav) eff *= FAVOR_ROOM;
+      else if (s.tier === 0 && year > 1850) eff *= 0.7;
       let pull = 0;
-      if (u2 > 0)
+      if (u2 > 0 && s !== fav)
         for (const t of live) {
-          if (t === s || t.type !== 'town' || t.pop < s.pop * 1.5) continue;
+          if (t === s || t.type !== 'town' || t.pop < s.pop * (t === fav ? 1 : 1.5)) continue;
           const d = Math.hypot(t.i - s.i, t.j - s.j);
           if (d < 30) pull += 1.3 * (1 - d / 30) * Math.min(1, t.pop / (s.pop * 4));
         }
       eff *= Math.max(0.06, 1 - pull * u2);
     } else eff = s.cap * (s.type === 'mine' && year >= 1960 ? 0.1 : 1);
-    const g = 0.07 * s.pop * (1 - s.pop / eff);
+    const g = (s === fav ? FAVOR_PACE : 0.07) * s.pop * (1 - s.pop / eff);
     s.pop = Math.max(5, s.pop + Math.max(g, -0.08 * s.pop) + (g > 0 ? 0.4 : 0));
     const t = targetNB(s.pop);
     if (Math.abs(t - s.nbDrawn) >= Math.max(1, s.nbDrawn * 0.12)) W.lotsDirty = true;
@@ -86,9 +96,11 @@ export function tick(W: World): void {
     } else if (tr < s.tier) s.tier = tr;
   }
 
+  if (fav && W.favorLinks < 3 && (W.tickCount - W.favorSince) % 6 === 1) favorRoad(W, fav);
+
   // Consolidation and decline.
   for (const s of live) {
-    if (s.gone) continue;
+    if (s.gone || s === fav) continue;
     let big = null,
       bd = 1e9;
     for (const t of setts) {
@@ -142,7 +154,10 @@ export function tick(W: World): void {
 
   // Railways and highways.
   if (year >= 1880) {
-    const c = setts.find((s) => !s.ruin && !s.rail && s.tier >= 2);
+    const c =
+      fav && !fav.rail && fav.tier >= 1
+        ? fav
+        : setts.find((s) => !s.ruin && !s.rail && s.tier >= 2);
     if (c) {
       const t = connect(W, c, 'rail', 2, 90, 'rail');
       c.rail = true;
@@ -150,7 +165,8 @@ export function tick(W: World): void {
     }
   }
   if (year >= 1955) {
-    const c = setts.find((s) => !s.ruin && !s.hw && s.tier >= 3);
+    const c =
+      fav && !fav.hw && fav.tier >= 2 ? fav : setts.find((s) => !s.ruin && !s.hw && s.tier >= 3);
     if (c) {
       c.hw = true;
       const t = connect(W, c, 3, 3, 140);

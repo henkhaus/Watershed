@@ -91,6 +91,24 @@ input[type='range'] { width: 100%; accent-color: var(--acc); margin: 4px 0 0; he
   content: ''; display: inline-block; width: 0.5em; height: 0.5em; border-radius: 50%; margin-right: 0.4em;
   vertical-align: 0.1em; background: #f1e3c0; box-shadow: 0 0 0 1.5px rgba(14, 24, 36, 0.55);
 }
+.lbl { pointer-events: auto; cursor: pointer; padding: 3px 4px; }
+.lbl:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* The favored town wears a small gold star in place of its dot. */
+.lbl[data-f='1'] { color: #ffe9a8; }
+.lbl[data-f='1']::before {
+  content: '★'; width: auto; height: auto; background: none; box-shadow: none; border-radius: 0; color: #ffd15c;
+  vertical-align: 0; font-size: 0.95em;
+}
+#town {
+  position: fixed; z-index: 3; width: 232px; background: var(--panel); border: 3px solid var(--edge); border-radius: 6px;
+  box-shadow: inset 0 0 0 2px #4b4652, 0 6px 0 rgba(0, 0, 0, 0.25); padding: 10px 12px 12px;
+}
+#town[hidden] { display: none; }
+#town header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#town b { font-size: 18px; font-weight: 600; }
+#town .x { min-height: 30px; width: 32px; padding: 0; flex: none; }
+#town p { margin: 2px 0 0; font-size: 14px; color: var(--mute); }
+#town #favor { width: 100%; margin-top: 10px; }
 .lbl[data-k='beach']::before { background: #f6b7a6; }
 .lbl[data-k='ski']::before { background: #dcecff; }
 .lbl[data-k='mine']::before { background: #c8683f; }

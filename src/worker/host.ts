@@ -73,6 +73,7 @@ export class SimHost {
       climate: { windB: W.windB, rainK: W.rainK, tempK: W.tempK },
       riverThr: W.riverThr,
       setts: W.setts,
+      favored: W.favored,
     };
     const own = <T extends Float32Array | Int32Array | Uint8Array | Int16Array | Float64Array>(
       a: T,
