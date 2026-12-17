@@ -1,0 +1,11 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`determinism > matches the stored snapshot for seed 20261204 at year 2026 1`] = `
+{
+  "events": "4fc47826",
+  "height": "e01152a0",
+  "routes": "24ce20bb",
+  "settlements": "b9a1b41b",
+  "year": 2026,
+}
+`;
