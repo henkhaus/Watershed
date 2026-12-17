@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { N, NN, Sim } from '../../src/sim';
+import { routeNetwork } from '../../src/render/networks/graph';
+import { TOWN_COLORS, layoutTowns, roadSide } from '../../src/render/towns/layout';
+
+// The world from the ski screenshot: a fixed mountain stroke gives it a ski resort and mines.
+function world() {
+  const sim = new Sim(20261204);
+  while (sim.world.tickCount < 10) sim.tick();
+  sim.apply({ type: 'beginStroke', x: 150, z: 110 });
+  for (let n = 0; n < 90; n++)
+    sim.apply({
+      type: 'sculpt',
+      tool: 'mountain',
+      x: 150 + n * 0.4,
+      z: 110 + n * 0.15,
+      radius: 16,
+      strength: 1.6,
+      dt: 1 / 60,
+    });
+  sim.apply({ type: 'endStroke' });
+  while (sim.world.year < 2026) sim.tick();
+  return sim.world;
+}
+
+describe('town layout', () => {
+  const W = world();
+  const { buildings, piers } = layoutTowns(W);
+
+  it('is the same every time and accounts for every lot', () => {
+    expect(layoutTowns(W).buildings).toEqual(buildings);
+    const landmarks = buildings.filter((b) => b.landmark);
+    const landmarkCells = new Set(landmarks.map((b) => b.gz * N + b.gx));
+    let replaced = 0;
+    for (let n = 0; n < W.lots.count; n++) if (landmarkCells.has(W.lots.cell[n])) replaced++;
+    expect(buildings.length).toBe(W.lots.count - replaced + landmarks.length);
+    expect(W.lots.count).toBeGreaterThan(1000);
+  });
+
+  it('turns buildings beside a road to face it', () => {
+    let checked = 0;
+    for (const b of buildings) {
+      if (b.landmark) continue;
+      const k = Math.round(b.gz) * N + Math.round(b.gx),
+        side = roadSide(W, k);
+      if (!side) continue;
+      // The front looks along +z before turning, so after turning it looks along (sin, cos).
+      const facing = Math.sin(b.rot) * side[0] + Math.cos(b.rot) * side[1];
+      expect(facing).toBeGreaterThan(0.95);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(500);
+  });
+
+  it('gives each kind of settlement its landmark and colors', () => {
+    const want: Record<string, string> = {
+      ski: 'lodge',
+      mine: 'headframe',
+      pass: 'inn',
+      beach: 'pavilion',
+    };
+    const seen = new Set<string>();
+    W.setts.forEach((s, si) => {
+      if (s.ruin) return;
+      const mine = buildings.filter((b) => b.sett === si),
+        marks = mine.map((b) => b.landmark).filter(Boolean);
+      if (s.type === 'town') {
+        if (s.tier >= 1) expect(marks, s.name).toContain('church');
+        if (s.tier >= 3) expect(marks, s.name).toContain('market');
+        if (s.tier === 0) expect(marks).toEqual([]);
+      } else expect(marks, s.name).toEqual([want[s.type]]);
+      seen.add(s.type);
+      const walls = TOWN_COLORS[s.type].walls;
+      for (const b of mine)
+        if (!b.landmark && b.shape !== 'block') expect(walls).toContainEqual(b.wall);
+    });
+    expect(seen.has('town')).toBe(true);
+    expect(seen.has('ski')).toBe(true);
+  });
+
+  it('builds piers from land out over open water', () => {
+    expect(piers.length).toBeGreaterThan(0);
+    for (const p of piers) {
+      const land = Math.round(p.z0) * N + Math.round(p.x0),
+        end = Math.round(p.z1) * N + Math.round(p.x1);
+      expect(W.KIND[land]).toBe(0);
+      expect(W.KIND[end] === 1 || W.KIND[end] === 2).toBe(true);
+    }
+  });
+});
+
+describe('route network', () => {
+  const W = world();
+  const { nodes, edges } = routeNetwork(W);
+
+  it('draws every road and rail edge once', () => {
+    expect(edges.length).toBe(W.edges.size + W.rails.size);
+    const roads = new Set(
+      edges
+        .filter((e) => e.cls < 4)
+        .map((e) => {
+          const a = nodes[e.a].k,
+            b = nodes[e.b].k;
+          return Math.min(a, b) * NN + Math.max(a, b);
+        }),
+    );
+    for (const key of W.edges.keys()) expect(roads.has(key)).toBe(true);
+  });
+
+  it('keeps relaxed nodes close to their cells', () => {
+    for (const n of nodes) {
+      expect(Math.abs(n.x - (n.k % N))).toBeLessThanOrEqual(0.71);
+      expect(Math.abs(n.z - ((n.k / N) | 0))).toBeLessThanOrEqual(0.71);
+    }
+  });
+
+  it('marks as bridges exactly the edges that touch water', () => {
+    let bridges = 0;
+    for (const e of edges) {
+      const wet = W.KIND[nodes[e.a].k] !== 0 || W.KIND[nodes[e.b].k] !== 0;
+      expect(e.bridge).toBe(wet);
+      if (wet) bridges++;
+    }
+    expect(bridges).toBeGreaterThan(0);
+  });
+});
