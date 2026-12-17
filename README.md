@@ -17,12 +17,19 @@ This repo is the high-fidelity rebuild of a working single-file prototype. The p
 | `docs/KICKOFF_PROMPT.md` | The prompt to start the first build session |
 | `reference/prototype-v0.html` | The v0 prototype (three.js r128, one file). Open it in a browser to play |
 
-## Commands (after M0)
+## Commands
 
 ```
 npm install
-npm run dev        # local dev server
-npm test           # unit + determinism tests (Vitest)
+npm run dev        # local dev server, then open the address it prints
+npm test           # unit, determinism and prototype parity tests (Vitest)
 npm run shots      # Playwright screenshots of fixed scenes into ./screens
-npm run build      # production build
+npm run build      # type check and production build
+npm run lint       # ESLint, including the purity rules for src/sim
+npm run format     # Prettier
 ```
+
+`npm run shots` needs a Chromium for Playwright. Run `npx playwright install chromium` once, or set
+`PW_CHROMIUM_PATH` to one you already have.
+
+Add `?seed=1234` to the address to open a particular world. Press the backtick key for the frame-time readout.

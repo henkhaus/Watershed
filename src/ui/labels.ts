@@ -1,0 +1,73 @@
+import { Vector3 } from 'three';
+import type { CameraRig } from '../render/camera';
+import { HALF, type Settlement, type World } from '../sim';
+
+const LV = new Vector3();
+
+function labelText(s: Settlement): string {
+  return s.ruinKind === 'ghost'
+    ? s.name + ' (ghost town)'
+    : s.ruinKind === 'ruins'
+      ? s.name + ' (ruins)'
+      : s.name;
+}
+
+/** Settlement name labels: sized by tier, largest first, hidden when they would collide. */
+export class Labels {
+  private readonly els = new Map<Settlement, HTMLDivElement>();
+  constructor(private readonly root: HTMLElement) {}
+
+  update(W: World, rig: CameraRig, w: number, h: number): void {
+    const live = new Set(W.setts);
+    for (const [s, el] of this.els)
+      if (!live.has(s)) {
+        el.remove();
+        this.els.delete(s);
+      }
+    const vis: [Settlement, HTMLDivElement, number, number][] = [];
+    for (const s of W.setts) {
+      let el = this.els.get(s);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'lbl';
+        this.root.appendChild(el);
+        this.els.set(s, el);
+      }
+      const text = labelText(s);
+      if (el.textContent !== text) el.textContent = text;
+      const show = s.ruin ? rig.viewH < 120 : s.tier >= 1 || rig.viewH < 90;
+      let ok = false;
+      if (show) {
+        LV.set(s.i - HALF, W.HD[s.k] + 2.5, s.j - HALF).project(rig.cam);
+        ok = LV.z <= 1 && Math.abs(LV.x) <= 1.05 && Math.abs(LV.y) <= 1.05;
+      }
+      if (ok) vis.push([s, el, ((LV.x + 1) / 2) * w, ((1 - LV.y) / 2) * h]);
+      else el.style.display = 'none';
+    }
+    vis.sort((a, b) => b[0].pop - a[0].pop);
+    const boxes: number[][] = [];
+    for (const [s, el, x, y] of vis) {
+      const fs = s.ruin ? 12 : [12, 12, 15, 19][s.tier],
+        bw = (el.textContent || '').length * fs * 0.55 + 8,
+        bh = fs * 1.3,
+        bx = x - bw / 2,
+        by = y - bh;
+      if (
+        boxes.some((b) => bx < b[0] + b[2] && bx + bw > b[0] && by < b[1] + b[3] && by + bh > b[1])
+      ) {
+        el.style.display = 'none';
+        continue;
+      }
+      boxes.push([bx, by, bw, bh]);
+      el.style.display = 'block';
+      const t = s.ruin ? 'r' : String(s.tier);
+      if (el.dataset.t !== t) el.dataset.t = t;
+      el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
+    }
+  }
+
+  clear(): void {
+    for (const el of this.els.values()) el.remove();
+    this.els.clear();
+  }
+}

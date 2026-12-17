@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Watershed</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="c" aria-label="Terrain view"></canvas>
+    <aside id="panel">
+      <header>
+        <div>
+          <h1>Watershed</h1>
+          <div class="sub">Debug view, M0</div>
+        </div>
+        <button id="fold" aria-label="Fold panel">–</button>
+      </header>
+      <div id="pb">
+        <h2>Shape the land</h2>
+        <div class="tools" id="tools"></div>
+        <label>Brush size <span id="sizev">12</span><input type="range" id="size" min="3" max="34" value="12" /></label>
+        <label>Strength <span id="strv">5</span><input type="range" id="str" min="1" max="10" value="5" /></label>
+        <div class="row"><button id="undo">Undo</button><button id="erode">Weather</button></div>
+        <h2>Climate</h2>
+        <label>Wind from <span id="windv">West</span><input type="range" id="wind" min="0" max="359" value="270" /></label>
+        <label>Rainfall <span id="rainv">Normal</span><input type="range" id="rain" min="3" max="15" value="8" /></label>
+        <label>Temperature <span id="tempv">Temperate</span><input type="range" id="temp" min="30" max="85" value="60" /></label>
+        <h2>Sky</h2>
+        <label>Time of day <span id="todv">9:30 am</span><input type="range" id="tod" min="0" max="24" step="0.05" value="9.5" /></label>
+        <div class="row"><button id="daybtn" class="on">Day passing</button></div>
+        <h2>World</h2>
+        <div class="row"><button id="new">New world</button></div>
+        <div class="sub" id="seedv"></div>
+      </div>
+    </aside>
+    <div id="hint">
+      Drag to sculpt · two fingers to pan · pinch to zoom · Option + two fingers, or drag the compass, to rotate and
+      tilt · [ ] brush size · P pause · ` frame time
+    </div>
+    <div id="nav">
+      <button id="cmp" aria-label="Drag to rotate and tilt, click to reset north" title="Drag to rotate and tilt · click to reset north">
+        <svg viewBox="0 0 24 24" width="26" height="26" id="needle">
+          <path d="M12 2 16 12H8z" fill="#e8574a" />
+          <path d="M12 22 8 12h8z" fill="#f3ecd8" />
+          <circle cx="12" cy="12" r="1.6" fill="#1e1c21" />
+        </svg>
+      </button>
+      <button id="zin" aria-label="Zoom in">+</button>
+      <button id="zout" aria-label="Zoom out">−</button>
+    </div>
+    <div id="labels"></div>
+    <div id="clock">
+      <b id="year">Year 800</b><span id="stats">Waiting for settlers</span>
+      <span class="seg" id="speed">
+        <button data-s="0">Pause</button><button data-s="1" class="on">1×</button><button data-s="4">4×</button
+        ><button data-s="16">16×</button>
+      </span>
+      <button id="restart" title="Clear all settlements and start history again">Restart</button>
+    </div>
+    <div id="feed" aria-live="polite"></div>
+    <div id="readout"></div>
+    <div id="perf" hidden></div>
+    <div id="toast">Raising a world…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

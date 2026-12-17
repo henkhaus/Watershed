@@ -97,3 +97,23 @@ Day length about 6 real minutes, freezable, with a time-of-day slider. Sun rises
 ## Controls
 
 Trackpad: two-finger swipe pans, pinch zooms to the cursor, Option plus two-finger swipe orbits (sideways) and tilts (up and down), Safari twist rotates. Compass: drag to orbit and tilt, click to reset north. Mouse: left-drag sculpts, right or Ctrl-drag orbits, middle or Space-drag pans, wheel zooms. Keyboard: 1 to 6 tools, [ and ] brush size, Q and E rotate 90 degrees, Shift plus arrows orbit, arrows or WASD pan, P pause, Cmd or Ctrl Z undo. Tilt ranges from nearly flat (horizon views) to straight down; the camera never sinks into terrain.
+
+## Notes from the M0 port
+
+The port in `src/sim` matches the prototype exactly (see `tests/sim/parity.test.ts`). Where the text above and the prototype differ, the port follows the prototype:
+
+- **Routes.** An existing road of a lower class costs 0.5 times; equal or higher costs 0.3 times. The high-ground factor m is 0.3 for roads and highways and 0.6 for rail. A new ordinary place links to the nearest place within 46 cells, a special one within 60, with a class 2 road after 1900. One town per tick gets rail, to the nearest town that already has it, within 90 cells.
+- **Pull.** Only towns with at least 1.5 times the population pull on a place.
+- **Absorption.** The larger town gains 60% of the absorbed town's people.
+- **Mines.** Capacity falls to a tenth from 1960. A mine becomes a ghost town once it is below 80 people from 1965. Ghost towns count toward the limit of 4.
+- **Ski resorts.** The base needs temperature 0.12 to 0.34, height at least 6, slope at most 1.1. North-facing means the land rises toward the south (+z).
+- **Biomes.** Readout names use their own thresholds: Snowfield below t 0.09, Crags above slope 1.4, Alpine tundra below t 0.27, Desert below humidity 0.3, Steppe below 0.55, Grassland below 0.78. Ground colors blend with the thresholds listed above.
+- **Water.** A river cell also needs H of at least -0.2. A lake cell counts as water only where H is below the water level.
+- **Heights.** Generation clamps at -12. Sculpting clamps to [-14, 60].
+- **Heap.** Priorities for the flood and for A* are stored as 32-bit floats. This decides ties, so it is part of the behavior.
+
+### Intentional changes in M0
+
+- **Building lots** are laid out at the end of the tick that changed them, not on the next animation frame. The size of a ruin no longer depends on frame timing.
+- **Weather** draws from a seeded stream (`seed * 13 + 11 + pass * 7919`) instead of the wall clock, and runs as one step.
+- **Input log.** Every edit is a command stamped with the tick count: `beginStroke`, `sculpt` (tool, position, radius, strength, frame delta), `endStroke`, `undo`, `weather`, `setClimate`, `restartHistory`. A seed plus a log rebuilds the world.

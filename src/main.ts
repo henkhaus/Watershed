@@ -1,0 +1,460 @@
+import './ui/style.css';
+import { CameraRig, hAt } from './render/camera';
+import { DebugRenderer } from './render/debugRenderer';
+import { type Command, HALF, N, NN, type SculptTool, Sim, VM, biomeName } from './sim';
+import { Input } from './ui/input';
+import { Labels } from './ui/labels';
+import { PerfReadout } from './ui/readout';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const num = (id: string) => +$<HTMLInputElement>(id).value;
+
+type Tool = SculptTool | 'look';
+const TOOLS: [Tool, string][] = [
+  ['mountain', 'Mountain'],
+  ['hills', 'Hills'],
+  ['lower', 'Lower'],
+  ['smooth', 'Smooth'],
+  ['flatten', 'Flatten'],
+  ['look', 'Look'],
+];
+
+const canvas = $<HTMLCanvasElement>('c');
+const startSeed = Number(new URLSearchParams(location.search).get('seed')) || 20261204;
+let sim = new Sim(startSeed);
+const view = new DebugRenderer(canvas);
+const rig = new CameraRig(canvas, () => sim.world);
+const labels = new Labels($('labels'));
+const perf = new PerfReadout($('perf'));
+
+let tool: Tool = 'mountain',
+  stroke = false,
+  busy = false,
+  tps = 1,
+  lastTps = 1,
+  simAcc = 0,
+  tod = 9.5,
+  dayRun = true,
+  running = true;
+
+// ---------- toast, clock, feed ----------
+let toastTimer = 0;
+function toast(m: string, ms?: number): void {
+  clearTimeout(toastTimer);
+  $('toast').textContent = m;
+  if (ms) toastTimer = window.setTimeout(() => ($('toast').textContent = ''), ms);
+}
+let shownYear = -1,
+  shownEvents = -1;
+function clockUI(): void {
+  const W = sim.world;
+  if (W.year !== shownYear) {
+    shownYear = W.year;
+    $('year').textContent = 'Year ' + W.year;
+    let n = 0,
+      p = 0;
+    for (const s of W.setts)
+      if (!s.ruin) {
+        n++;
+        p += s.pop;
+      }
+    $('stats').textContent = n
+      ? `${n} ${n === 1 ? 'settlement' : 'settlements'} · ${(Math.round(p / 10) * 10).toLocaleString()} people`
+      : 'Waiting for settlers';
+  }
+  if (W.events.length !== shownEvents) {
+    shownEvents = W.events.length;
+    const last = W.events.slice(-5).reverse();
+    $('feed').replaceChildren(
+      ...last.map((e, i) => {
+        const d = document.createElement('div');
+        d.textContent = `${e.year} · ${e.text}`;
+        d.style.opacity = String(1 - i * 0.17);
+        return d;
+      }),
+    );
+  }
+}
+function setSpeed(v: number): void {
+  tps = v;
+  if (v) lastTps = v;
+  for (const b of $('speed').children)
+    b.classList.toggle('on', +(b as HTMLElement).dataset.s! === v);
+}
+$('speed').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button');
+  if (b) setSpeed(+b.dataset.s!);
+});
+
+// ---------- tools and sculpting ----------
+$('tools').innerHTML = TOOLS.map(
+  (t, i) => `<button data-t="${t[0]}" title="Key ${i + 1}">${t[1]}</button>`,
+).join('');
+function setTool(t: Tool): void {
+  tool = t;
+  for (const b of $('tools').children) b.classList.toggle('on', (b as HTMLElement).dataset.t === t);
+  canvas.style.cursor = t === 'look' ? 'grab' : 'crosshair';
+  drawRing();
+}
+$('tools').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button');
+  if (b) setTool(b.dataset.t as Tool);
+});
+function drawRing(): void {
+  view.setRing(sim.world, tool === 'look' ? null : input.hit, num('size'));
+}
+function readout(): void {
+  const hit = input.hit,
+    W = sim.world;
+  if (!hit) {
+    $('readout').textContent = '';
+    return;
+  }
+  const i = Math.round(hit.x + HALF),
+    j = Math.round(hit.z + HALF);
+  if (i < 0 || j < 0 || i >= N || j >= N) return;
+  const k = j * N + i;
+  $('readout').textContent =
+    `${Math.round(Math.max(0, W.H[k]) * VM).toLocaleString()} m · ${biomeName(W, k)} · ` +
+    `rain ${Math.round(W.RAIN[k] * 900)} mm · settler appeal ${Math.round(Math.min(1, W.SUIT[k]) * 100)}`;
+}
+function doUndo(): void {
+  if (!sim.canUndo() || busy) return;
+  sim.apply({ type: 'undo' });
+  toast('Undone', 900);
+}
+
+const input = new Input(canvas, $('cmp'), {
+  rig,
+  isLookTool: () => tool === 'look',
+  isStroking: () => stroke,
+  beginStroke() {
+    const hit = input.hit;
+    if (busy || !hit || tool === 'look') return false;
+    sim.apply({ type: 'beginStroke', x: hit.x + HALF, z: hit.z + HALF });
+    stroke = true;
+    return true;
+  },
+  endStroke() {
+    if (!stroke) return;
+    stroke = false;
+    toast('Rivers finding their way…');
+    requestAnimationFrame(() => {
+      sim.apply({ type: 'endStroke' });
+      toast('');
+    });
+  },
+  cancelStroke() {
+    stroke = false;
+    sim.apply({ type: 'undo' });
+  },
+  onHover() {
+    drawRing();
+    readout();
+  },
+  onLeave() {
+    view.setRing(sim.world, null, 0);
+    if (!input.hit) $('readout').textContent = '';
+  },
+  onKey(k, e) {
+    if ((e.metaKey || e.ctrlKey) && k === 'z') {
+      e.preventDefault();
+      doUndo();
+    } else if (k >= '1' && k <= '6') setTool(TOOLS[+k - 1][0]);
+    else if (k === 'p') setSpeed(tps ? 0 : lastTps);
+    else if (k === 'q') rig.azT += Math.PI / 2;
+    else if (k === 'e') rig.azT -= Math.PI / 2;
+    else if (k === '`') perf.toggle();
+    else if (k === '[' || k === ']') {
+      const s = $<HTMLInputElement>('size');
+      s.value = String(+s.value + (k === '[' ? -2 : 2));
+      sliderLabels();
+      drawRing();
+    }
+  },
+});
+setTool('mountain');
+
+// ---------- panel ----------
+const DIRS = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
+function sliderLabels(): void {
+  $('sizev').textContent = String(num('size'));
+  $('strv').textContent = String(num('str'));
+  $('windv').textContent = DIRS[Math.round(num('wind') / 45) % 8];
+  const r = num('rain');
+  $('rainv').textContent =
+    r < 6 ? 'Arid' : r < 8 ? 'Dry' : r < 10 ? 'Normal' : r < 13 ? 'Wet' : 'Soaked';
+  const t = num('temp');
+  $('tempv').textContent =
+    t < 42 ? 'Cold' : t < 54 ? 'Cool' : t < 66 ? 'Temperate' : t < 76 ? 'Warm' : 'Hot';
+}
+function fmtTod(t: number): string {
+  const h = Math.floor(t) % 24,
+    m = Math.floor((t - Math.floor(t)) * 12) * 5,
+    hh = h % 12 || 12;
+  return `${hh}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+function climateFromSliders(): Command & { type: 'setClimate' } {
+  return {
+    type: 'setClimate',
+    windB: (Math.round(num('wind') / 15) * 15) % 360,
+    rainK: num('rain') / 10,
+    tempK: num('temp') / 100,
+  };
+}
+let climateTimer = 0;
+for (const id of ['wind', 'rain', 'temp'])
+  $(id).addEventListener('input', () => {
+    sliderLabels();
+    clearTimeout(climateTimer);
+    climateTimer = window.setTimeout(() => {
+      if (busy) return;
+      sim.apply(climateFromSliders());
+    }, 140);
+  });
+for (const id of ['size', 'str']) $(id).addEventListener('input', sliderLabels);
+$('undo').onclick = doUndo;
+$('fold').onclick = () => {
+  const f = $('panel').classList.toggle('folded');
+  $('fold').textContent = f ? '+' : '–';
+};
+function setBusy(b: boolean): void {
+  busy = b;
+  for (const id of ['erode', 'new', 'undo']) $<HTMLButtonElement>(id).disabled = b;
+}
+$('erode').onclick = () => {
+  if (busy) return;
+  setBusy(true);
+  toast('Weathering…');
+  setTimeout(() => {
+    sim.apply({ type: 'weather' });
+    setBusy(false);
+    toast('');
+  }, 30);
+};
+function loadWorld(seed: number): void {
+  sim = new Sim(seed);
+  labels.clear();
+  view.invalidate();
+  shownYear = shownEvents = -1;
+  simAcc = 0;
+  // The climate sliders carry over to a new world, as in the prototype.
+  const c = climateFromSliders();
+  if (c.windB !== 270 || c.rainK !== 0.8 || c.tempK !== 0.6) sim.apply(c);
+  $('seedv').textContent = 'Seed ' + seed;
+}
+function newWorld(seed: number): void {
+  setBusy(true);
+  toast('Raising a world…');
+  setTimeout(() => {
+    loadWorld(seed);
+    setBusy(false);
+    toast('');
+  }, 30);
+}
+$('new').onclick = () => newWorld(1 + Math.floor(Math.random() * 1e6));
+$('restart').onclick = () => {
+  if (busy) return;
+  sim.apply({ type: 'restartHistory' });
+  toast('History cleared', 1200);
+};
+$('zin').onclick = () => rig.zoomAt(0.7, innerWidth / 2, innerHeight / 2);
+$('zout').onclick = () => rig.zoomAt(1 / 0.7, innerWidth / 2, innerHeight / 2);
+$<HTMLInputElement>('tod').addEventListener('input', () => {
+  tod = num('tod');
+  $('todv').textContent = fmtTod(tod);
+});
+$('daybtn').onclick = () => {
+  dayRun = !dayRun;
+  $('daybtn').classList.toggle('on', dayRun);
+  $('daybtn').textContent = dayRun ? 'Day passing' : 'Sky paused';
+};
+
+// ---------- loop ----------
+function resize(): void {
+  view.resize();
+}
+addEventListener('resize', resize);
+resize();
+
+/** Draw one frame of the current state. */
+function draw(now: number, force = false): void {
+  const W = sim.world;
+  view.setSky(tod);
+  rig.place();
+  view.sync(W, now, force);
+  view.render(rig);
+  $('needle').style.transform = `rotate(${rig.az}rad)`;
+  labels.update(W, rig, canvas.clientWidth, canvas.clientHeight);
+  clockUI();
+}
+
+let lt = performance.now(),
+  todShown = 0;
+function frame(now: number): void {
+  if (!running) return;
+  const raw = now - lt,
+    dt = Math.min(0.05, raw / 1000);
+  lt = now;
+  const W = sim.world;
+  input.applyKeys(dt);
+  let simMs = 0;
+  if (!busy && tps) {
+    simAcc += dt * tps;
+    let n = 0;
+    const t0 = performance.now();
+    while (simAcc >= 1 && n < 4) {
+      sim.tick();
+      simAcc--;
+      n++;
+    }
+    if (n) simMs = (performance.now() - t0) / n;
+    if (simAcc > 4) simAcc = 4;
+  }
+  rig.update(dt);
+  if (dayRun) {
+    tod = (tod + (dt * 24) / 360) % 24;
+    if (now - todShown > 500) {
+      todShown = now;
+      $<HTMLInputElement>('tod').value = String(tod);
+      $('todv').textContent = fmtTod(tod);
+    }
+  }
+  rig.place();
+  if (stroke && input.lastPt && tool !== 'look') {
+    input.hit = rig.pick(input.lastPt.x, input.lastPt.y);
+    const hit = input.hit;
+    if (hit) {
+      const radius = num('size'),
+        x = hit.x + HALF,
+        z = hit.z + HALF;
+      sim.apply({ type: 'sculpt', tool, x, z, radius, strength: num('str') / 5, dt });
+      view.updateRegion(
+        W,
+        Math.floor(x - radius) - 2,
+        Math.floor(z - radius) - 2,
+        Math.ceil(x + radius) + 2,
+        Math.ceil(z + radius) + 2,
+      );
+      drawRing();
+    }
+  }
+  draw(now);
+  perf.record(raw, simMs, now);
+  requestAnimationFrame(frame);
+}
+
+sliderLabels();
+$('seedv').textContent = 'Seed ' + startSeed;
+toast('');
+requestAnimationFrame(frame);
+
+// ---------- stepped clock for screenshots and debugging ----------
+interface SceneInfo {
+  name: string;
+  note: string;
+}
+const debug = {
+  get sim() {
+    return sim;
+  },
+  rig,
+  /** Stop the draw loop so frames are rendered only on request. */
+  stop() {
+    running = false;
+  },
+  start() {
+    if (running) return;
+    running = true;
+    lt = performance.now();
+    requestAnimationFrame(frame);
+  },
+  load(seed: number) {
+    loadWorld(seed);
+  },
+  apply(cmd: Command) {
+    sim.apply(cmd);
+  },
+  /** Of eight compass directions, the one with the clearest line of sight down to a point. */
+  clearAz(x: number, z: number, el: number): number {
+    const W = sim.world,
+      h0 = Math.max(hAt(W, x, z) ?? 0, 0);
+    let best = 0,
+      bestBlock = Infinity;
+    for (let n = 0; n < 8; n++) {
+      const az = Math.PI * 0.25 + (n * Math.PI) / 4;
+      let block = 0;
+      for (let d = 2; d <= 60; d += 2) {
+        const h = Math.max(hAt(W, x + Math.sin(az) * d, z + Math.cos(az) * d) ?? 0, 0);
+        block = Math.max(block, h - h0 - d * Math.tan(el));
+      }
+      if (block < bestBlock - 1e-9) {
+        bestBlock = block;
+        best = az;
+      }
+    }
+    return best;
+  },
+  runTo(year: number) {
+    while (sim.world.year < year) sim.tick();
+  },
+  setTod(t: number) {
+    tod = t;
+    $<HTMLInputElement>('tod').value = String(t);
+    $('todv').textContent = fmtTod(t);
+  },
+  draw() {
+    draw(performance.now(), true);
+  },
+  /** Point the camera and the sun at one of the fixed scenes, then draw it. */
+  scene(name: string): SceneInfo {
+    const W = sim.world;
+    const at = (k: number) => ({ x: (k % N) - HALF, z: ((k / N) | 0) - HALF });
+    let note = '';
+    if (name === 'overview-noon') {
+      this.setTod(12);
+      rig.jump(0, 0, Math.PI * 0.25, 0.7, 300);
+      note = `${W.setts.length} settlements in ${W.year}`;
+    } else if (name === 'city-golden' || name === 'city-night') {
+      const live = W.setts.filter((s) => !s.ruin).sort((a, b) => b.pop - a.pop);
+      const c = live[0];
+      this.setTod(name === 'city-golden' ? 18.6 : 22.5);
+      if (c) rig.jump(c.i - HALF, c.j - HALF, this.clearAz(c.i - HALF, c.j - HALF, 0.3), 0.3, 30);
+      note = c ? `${c.name}, ${Math.round(c.pop).toLocaleString()} people` : 'no settlements yet';
+    } else if (name === 'river-mouth') {
+      let best = -1;
+      for (let k = 0; k < NN; k++)
+        if (W.KIND[k] === 3 && W.FEAT[k] & 1 && (best < 0 || W.ACC[k] > W.ACC[best])) best = k;
+      this.setTod(10);
+      if (best >= 0) {
+        const p = at(best);
+        rig.jump(p.x, p.z, Math.PI * 0.25, 0.6, 56);
+      }
+      note = best >= 0 ? `largest river mouth, flow ${Math.round(W.ACC[best])}` : 'no river mouth';
+    } else if (name === 'ski-range') {
+      const ski = W.setts.find((s) => s.type === 'ski' && !s.ruin);
+      let k = ski ? ski.k : 0;
+      if (!ski) for (let q = 0; q < NN; q++) if (W.H[q] > W.H[k]) k = q;
+      this.setTod(14);
+      const p = at(k);
+      if (ski && ski.lifts && ski.lifts.length) {
+        // Aim between the resort and the top of its first lift.
+        const q = at(ski.lifts[0]);
+        p.x = (p.x + q.x) / 2;
+        p.z = (p.z + q.z) / 2;
+      }
+      rig.jump(p.x, p.z, this.clearAz(p.x, p.z, 0.36), 0.36, 90);
+      note = ski ? `${ski.name} ski resort` : 'highest peak, no ski resort in this history';
+    } else throw new Error('unknown scene ' + name);
+    const gh = hAt(W, rig.tgt.x, rig.tgt.z);
+    rig.tgt.y = gh === null ? 0 : Math.max(gh, 0);
+    this.draw();
+    return { name, note };
+  },
+};
+declare global {
+  interface Window {
+    __watershed: typeof debug;
+  }
+}
+window.__watershed = debug;
