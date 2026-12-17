@@ -228,7 +228,10 @@ export class Towns {
       while (t0 < 3 && this.ground(p.x0 + dx * t0, p.z0 + dz * t0) > p.level - 0.02) t0 += 0.1;
       // No water within reach as drawn: leave the pier out.
       if (t0 >= 3) continue;
-      t0 = Math.max(0, t0 - 0.3);
+      // Then back up onto dry ground, so the pier always starts from the shore.
+      t0 -= 0.1;
+      while (t0 > -2 && this.ground(p.x0 + dx * t0, p.z0 + dz * t0) < p.level + 0.04) t0 -= 0.1;
+      t0 -= 0.1;
       const a: V3 = [p.x0 + dx * t0 - HALF, y, p.z0 + dz * t0 - HALF],
         e: V3 = [a[0] + dx * len, y, a[2] + dz * len];
       b.beam(a, e, 0.14, 0.03, plank);

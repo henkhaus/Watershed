@@ -59,7 +59,7 @@ export const TOWN_COLORS: Record<SettlementType, { walls: RGB[]; roofs: RGB[] }>
 };
 const CORE_WALLS = ['#c9cbcc', '#d8d4cc', '#bfc4c8'].map(hex);
 const CORE_ROOFS = ['#8d9299', '#9a958c', '#7f868e'].map(hex);
-const RUIN: RGB = hex('#8f8b84');
+const RUIN: RGB = hex('#b3a996');
 const STONE: RGB = hex('#b5ab9a');
 
 /** One building to draw. Positions are grid coordinates, sizes are in cells. */
@@ -295,7 +295,9 @@ export function layoutTowns(W: World): { buildings: Building[]; piers: Pier[] } 
     };
     if (s.ruin) {
       b.shape = 'ruin';
-      b.sy = 0.1 + h1 * 0.08;
+      b.sy = 0.2 + h1 * 0.08;
+      b.sx *= 0.85;
+      b.sz *= 0.85;
       b.wall = b.roof = RUIN;
       b.seed = -1;
     } else if (tall > 2) {

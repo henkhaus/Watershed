@@ -152,7 +152,8 @@ function block(): MeshBuilder {
 /** Broken walls of uneven height, seen from inside and out. */
 function ruin(): MeshBuilder {
   const b = new MeshBuilder(),
-    tops = [1, 0.45, 0.8, 0.3, 1.1, 0.6, 0.9, 0.4];
+    // Corners and wall middles in turn. One gable end still stands, the other is half gone.
+    tops = [0.8, 1.55, 0.8, 0.3, 0.55, 1.05, 0.4, 0.22];
   const corners: [number, number][] = [
     [-0.5, -0.5],
     [0.5, -0.5],

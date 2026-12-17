@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { CameraRig } from '../render/camera';
-import { HALF, type Settlement, type World } from '../sim';
+import { HALF, N, type Settlement, type World } from '../sim';
 
 const LV = new Vector3();
 
@@ -25,7 +25,21 @@ export class Labels {
         this.els.delete(s);
       }
     const vis: [Settlement, HTMLDivElement, number, number][] = [];
-    for (const s of W.setts) {
+    // A ruin's label sits over what is left of it, which may be off to one side of the old
+    // center once the sea has taken part of the town.
+    const ruinSpots = new Map<number, [number, number, number]>();
+    for (let n = 0; n < W.lots.count; n++) {
+      const si = W.lots.sett[n];
+      if (!W.setts[si]?.ruin) continue;
+      const k = W.lots.cell[n],
+        at = ruinSpots.get(si) ?? [0, 0, 0];
+      at[0] += k % N;
+      at[1] += (k / N) | 0;
+      at[2]++;
+      ruinSpots.set(si, at);
+    }
+    for (let si = 0; si < W.setts.length; si++) {
+      const s = W.setts[si];
       let el = this.els.get(s);
       if (!el) {
         el = document.createElement('div');
@@ -35,10 +49,15 @@ export class Labels {
       }
       const text = labelText(s);
       if (el.textContent !== text) el.textContent = text;
-      const show = s.ruin ? rig.viewH < 120 : s.tier >= 1 || rig.viewH < 90;
+      // Ruins appear at the same zoom as hamlets, so a ruin is never named while the living
+      // village beside it is not.
+      const show = s.ruin ? rig.viewH < 90 : s.tier >= 1 || rig.viewH < 90;
       let ok = false;
       if (show) {
-        LV.set(s.i - HALF, W.HD[s.k] + 2.5, s.j - HALF).project(rig.cam);
+        const at = s.ruin ? ruinSpots.get(si) : undefined;
+        if (at) LV.set(at[0] / at[2] - HALF, Math.max(0, W.HD[s.k]) + 2.5, at[1] / at[2] - HALF);
+        else LV.set(s.i - HALF, Math.max(0, W.HD[s.k]) + 2.5, s.j - HALF);
+        LV.project(rig.cam);
         ok = LV.z <= 1 && Math.abs(LV.x) <= 1.05 && Math.abs(LV.y) <= 1.05;
       }
       if (ok) vis.push([s, el, ((LV.x + 1) / 2) * w, ((1 - LV.y) / 2) * h]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { N, NN, Sim } from '../../src/sim';
-import { routeNetwork } from '../../src/render/networks/graph';
+import { KIND_RIVER, N, NN, Sim } from '../../src/sim';
+import { crossesWater, routeNetwork } from '../../src/render/networks/graph';
 import { TOWN_COLORS, layoutTowns, roadSide } from '../../src/render/towns/layout';
 
 // The world from the ski screenshot: a fixed mountain stroke gives it a ski resort and mines.
@@ -114,10 +114,16 @@ describe('route network', () => {
     }
   });
 
+  it('keeps routes on the ground where a river bank has no channel', () => {
+    for (let k = 0; k < NN; k++)
+      if (W.KIND[k] === KIND_RIVER && W.ACC[k] <= W.riverThr)
+        expect(crossesWater(W, k)).toBe(false);
+  });
+
   it('marks as bridges exactly the edges that touch water', () => {
     let bridges = 0;
     for (const e of edges) {
-      const wet = W.KIND[nodes[e.a].k] !== 0 || W.KIND[nodes[e.b].k] !== 0;
+      const wet = crossesWater(W, nodes[e.a].k) || crossesWater(W, nodes[e.b].k);
       expect(e.bridge).toBe(wet);
       if (wet) bridges++;
     }

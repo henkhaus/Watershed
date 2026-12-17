@@ -1,4 +1,5 @@
-import { KIND_LAND, N, NN, type World } from '../../sim';
+import { KIND_LAND, KIND_RIVER, N, NN, type World } from '../../sim';
+import { isChannel } from '../water/riverPaths';
 
 /** A place where routes meet or bend. Positions are grid coordinates. */
 export interface Node {
@@ -22,6 +23,13 @@ export interface Edge {
 export const RAIL = 4;
 
 /**
+ * True where a route has to cross drawn water: the sea, a lake, or a river channel. Banks that
+ * a big river widens onto carry no drawn channel, so a route there stays on the ground.
+ */
+export const crossesWater = (W: World, k: number): boolean =>
+  W.KIND[k] === KIND_RIVER ? isChannel(W, k) : W.KIND[k] !== KIND_LAND;
+
+/**
  * The road and rail graph, ready to draw. Each kind has its own nodes, so rails and roads that
  * share a cell stay side by side. Corners are relaxed toward their neighbors so 8-way paths
  * read as curves, never more than half a cell from the cell they belong to.
@@ -42,7 +50,7 @@ export function routeNetwork(W: World): { nodes: Node[]; edges: Edge[] } {
           k,
           x: k % N,
           z: (k / N) | 0,
-          water: W.KIND[k] !== KIND_LAND,
+          water: crossesWater(W, k),
           cls: 0,
         });
         links.push([]);

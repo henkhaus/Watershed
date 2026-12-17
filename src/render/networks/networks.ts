@@ -20,6 +20,7 @@ const LINE = paint('#ece3c4'),
   STEEL = paint('#3a3a40'),
   DECK = paint('#b5ab9a'),
   GIRDER = paint('#5d5f66'),
+  TIMBER = paint('#7d6248'),
   TOWER = paint('#6a6f78'),
   CABLE = paint('#30343a'),
   CHAIR = paint('#c9433a'),
@@ -100,8 +101,9 @@ export class Networks {
     nodes.forEach((n, i) => {
       if (!n.water) return;
       const kind = W.KIND[n.k],
-        level = kind === KIND_SEA ? 0 : kind === KIND_LAKE ? W.WL[n.k] : g(n.x, n.z) + 0.2;
-      y[i] = Math.max(Number.isNaN(y[i]) ? level : y[i], level) + 0.22;
+        level = kind === KIND_SEA ? 0 : kind === KIND_LAKE ? W.WL[n.k] : g(n.x, n.z) + 0.1;
+      // Level with the banks where they are high enough, and always clear of the water.
+      y[i] = Math.max(Number.isNaN(y[i]) ? level : y[i] + 0.03, level + 0.14);
     });
 
     for (const e of edges) this.edge(b, W, e, nodes[e.a], nodes[e.b], y[e.a], y[e.b], bed);
@@ -162,7 +164,8 @@ export class Networks {
       b.quad(off(p, -hw), off(p, hw), off(q, hw), off(q, -hw), UP, st.surface);
       if (e.bridge) {
         // Deck, parapets and a pier under each end that stands in water.
-        const girder = rail ? GIRDER : DECK;
+        // Stone for roads, steel for rail, and plain timber where a dirt track crosses.
+        const girder = rail ? GIRDER : e.cls === 1 ? TIMBER : DECK;
         b.beam(off(p, 0, -0.035), off(q, 0, -0.035), st.width + 0.05, 0.06, girder, false);
         for (const side of [-1, 1])
           b.beam(
