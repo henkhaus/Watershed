@@ -4,7 +4,10 @@ export class PerfReadout {
   private worst = 0;
   private sim = 0;
   private shown = 0;
-  constructor(private readonly el: HTMLElement) {}
+  constructor(
+    private readonly el: HTMLElement,
+    private readonly info: () => string,
+  ) {}
 
   toggle(): void {
     this.el.hidden = !this.el.hidden;
@@ -17,7 +20,7 @@ export class PerfReadout {
     this.worst = Math.max(this.worst, frameMs);
     if (this.el.hidden || now - this.shown < 500) return;
     this.shown = now;
-    this.el.textContent = `frame ${this.frame.toFixed(1)} ms · ${Math.round(1000 / this.frame)} fps · worst ${this.worst.toFixed(0)} ms · sim tick ${this.sim.toFixed(1)} ms`;
+    this.el.textContent = `frame ${this.frame.toFixed(1)} ms · ${Math.round(1000 / this.frame)} fps · worst ${this.worst.toFixed(0)} ms · sim tick ${this.sim.toFixed(1)} ms · ${this.info()}`;
     this.worst = 0;
   }
 }
