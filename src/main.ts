@@ -1,7 +1,7 @@
 import './ui/style.css';
 import { CameraRig, hAt } from './render/camera';
 import { DebugRenderer } from './render/debugRenderer';
-import { qualityByName } from './render/quality';
+import { type Quality, qualityByName } from './render/quality';
 import { Renderer } from './render/renderer';
 import type { WorldView } from './render/view';
 import { type Command, HALF, N, NN, type SculptTool, VM, biomeName } from './sim';
@@ -305,6 +305,7 @@ function draw(now: number, force = false): void {
   view.setTime(animT);
   rig.place();
   view.sync(W, now, force);
+  view.shaping = stroke;
   view.render(rig);
   $('needle').style.transform = `rotate(${rig.az}rad)`;
   labels.update(W, rig, canvas.clientWidth, canvas.clientHeight);
@@ -387,6 +388,11 @@ const debug = {
   },
   load(seed: number): Promise<void> {
     return loadWorld(seed);
+  },
+  /** Switch preset, with optional overrides of single settings, for comparing effects. */
+  setQuality(name: string, over: Partial<Quality> = {}): void {
+    quality = { ...qualityByName(name), ...over };
+    view.setQuality(quality);
   },
   apply(cmd: Command): Promise<void> {
     return sim.apply(cmd);

@@ -6,6 +6,8 @@ import type { Quality } from './quality';
 export interface WorldView {
   /** Day factor from the last sky update, 0 at night and 1 by day. */
   dayF: number;
+  /** True while a sculpt stroke is in progress. */
+  shaping: boolean;
   resize(): void;
   /** Bring everything up to date with the world. Pass force to skip throttles. */
   sync(W: World, now: number, force?: boolean): void;
