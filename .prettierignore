@@ -4,3 +4,7 @@ reference
 screens
 tests/sim/__snapshots__
 package-lock.json
+src/ui/style.css
+docs
+*.md
+index.html
