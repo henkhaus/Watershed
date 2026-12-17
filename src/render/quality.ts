@@ -14,6 +14,10 @@ export interface Quality {
   /** Small-scale height and color detail. */
   detail: boolean;
   treeShadows: boolean;
+  /** Buildings and piers cast shadows. */
+  townShadows: boolean;
+  /** Sleepers under rails and center lines on highways. */
+  routeDetail: boolean;
   maxTrees: number;
   /** Trees closer to the camera than this get their full shape. 0 keeps the simple shape. */
   treeDetailDist: number;
@@ -43,6 +47,8 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     ao: true,
     detail: true,
     treeShadows: true,
+    townShadows: true,
+    routeDetail: true,
     maxTrees: 42000,
     treeDetailDist: 130,
     wind: true,
@@ -63,6 +69,8 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     ao: true,
     detail: true,
     treeShadows: true,
+    townShadows: true,
+    routeDetail: true,
     maxTrees: 26000,
     treeDetailDist: 85,
     wind: true,
@@ -83,6 +91,8 @@ export const QUALITY: Record<Quality['name'], Quality> = {
     ao: true,
     detail: false,
     treeShadows: false,
+    townShadows: false,
+    routeDetail: false,
     maxTrees: 12000,
     treeDetailDist: 0,
     wind: false,

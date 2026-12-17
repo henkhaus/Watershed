@@ -147,5 +147,53 @@ test('fixed scenes', async ({ page }) => {
       if (one === '1' || one === name) await veg(name, kind, season, viewH);
     await page.evaluate(() => window.__watershed.setSeason('summer'));
   }
+  // Optional town views: a close look at each kind of settlement, by day and after dark.
+  // They use the world the ski scene leaves behind, which has a resort and mines.
+  if (process.env.SHOTS_TOWN) {
+    const one = process.env.SHOTS_TOWN;
+    const views: [string, string, number, number][] = [
+      ['town-city', 'city', 17.8, 16],
+      ['town-city-night', 'city', 21.5, 16],
+      ['town-village', 'village', 15, 9],
+      ['town-port', 'port', 10.5, 11],
+      ['town-ski', 'ski', 14, 11],
+      ['town-mine', 'mine', 15, 9],
+      ['town-beach', 'beach', 11, 9],
+      ['town-rail', 'rail', 15, 10],
+    ];
+    for (const [name, kind, tod, viewH] of views) {
+      if (one !== '1' && one !== name) continue;
+      const note = await page.evaluate(
+        ([kind, tod, viewH]) => {
+          const w = window.__watershed,
+            W = w.sim.world,
+            live = W.setts.filter((s) => !s.ruin).sort((a, b) => b.pop - a.pop);
+          const s =
+            kind === 'city'
+              ? live[0]
+              : kind === 'village'
+                ? live.find((s) => s.type === 'town' && s.tier === 1)
+                : kind === 'port'
+                  ? live.find(
+                      (s) => s.type === 'town' && s.tier >= 2 && s.feat & 5 && s !== live[0],
+                    )
+                  : kind === 'rail'
+                    ? live.find((s) => s.rail && s !== live[0])
+                    : live.find((s) => s.type === kind);
+          if (!s) return `no ${kind} in this world`;
+          const x = s.i - 128,
+            z = s.j - 128;
+          w.setTod(tod as number);
+          w.rig.jump(x, z, w.clearAz(x, z, 0.5), 0.5, viewH as number);
+          w.draw();
+          w.draw();
+          return `${s.name} (${s.type}, tier ${s.tier}, ${Math.round(s.pop)} people)`;
+        },
+        [kind, tod, viewH] as const,
+      );
+      console.log(`${name}: ${note}`);
+      await page.screenshot({ path: `screens/${name}.png` });
+    }
+  }
   expect(errors).toEqual([]);
 });

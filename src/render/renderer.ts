@@ -15,6 +15,7 @@ import * as TSL from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { N, type World } from '../sim';
 import type { CameraRig } from './camera';
+import { Networks } from './networks/networks';
 import { Props } from './props';
 import type { Quality } from './quality';
 import { CLOUD_ALTITUDE, Clouds } from './sky/clouds';
@@ -23,6 +24,7 @@ import { Fields } from './terrain/fields';
 import { displayHeight } from './terrain/heightField';
 import { Terrain } from './terrain/terrain';
 import type { WorldView } from './view';
+import { Towns } from './towns/towns';
 import { Grass } from './vegetation/grass';
 import { type Season, Trees } from './vegetation/trees';
 import { Water } from './water/water';
@@ -69,6 +71,8 @@ export class Renderer implements WorldView {
   private readonly water: Water;
   private readonly trees: Trees;
   private readonly grass: Grass;
+  private readonly towns: Towns;
+  private readonly networks: Networks;
   private world: World | null = null;
   private now = 0;
   private readonly clouds = new Clouds();
@@ -97,7 +101,7 @@ export class Renderer implements WorldView {
     private q: Quality,
   ) {
     this.terrain = new Terrain(this.fields, q.chunkQuads);
-    this.props = new Props(this.scene, this.fields, q);
+    this.props = new Props(this.scene);
     this.water = new Water(this.scene, this.fields);
     const ground = (gx: number, gz: number) =>
       displayHeight(
@@ -110,7 +114,11 @@ export class Renderer implements WorldView {
       );
     this.trees = new Trees(q, ground);
     this.grass = new Grass(q, ground, this.trees.time, this.trees.windOn);
-    this.scene.add(this.trees.group, this.grass.group);
+    this.towns = new Towns(ground);
+    this.networks = new Networks(ground);
+    this.towns.setShadows(this.q.townShadows);
+    this.networks.setDetail(this.q.routeDetail);
+    this.scene.add(this.trees.group, this.grass.group, this.towns.group, this.networks.group);
     this.scene.add(this.terrain.group, this.sky.mesh, this.hemi, this.sun, this.sun.target);
 
     // Cloud shadows: the sun's light is dimmed where the cloud field sits between it and the
@@ -205,9 +213,10 @@ export class Renderer implements WorldView {
       q.cascades !== this.q.cascades || q.shadowMapSize !== this.q.shadowMapSize;
     this.q = q;
     this.terrain.setResolution(q.chunkQuads);
-    this.props.setQuality(q);
     this.trees.setQuality(q);
     this.grass.setQuality(q);
+    this.towns.setShadows(q.townShadows);
+    this.networks.setDetail(q.routeDetail);
     this.applyQualityUniforms();
     if (shadowsChanged) {
       this.applyShadows();
@@ -247,8 +256,11 @@ export class Renderer implements WorldView {
     }
     this.world = W;
     this.now = now;
-    if (terrain || rev.routes !== seen.routes) this.props.updateLines(W);
-    if (terrain || rev.lots !== seen.lots) this.props.updateBuildings(W);
+    if (terrain || rev.routes !== seen.routes) this.networks.updateRoutes(W);
+    if (terrain || rev.lots !== seen.lots) {
+      this.towns.update(W);
+      this.networks.updateLifts(W);
+    }
     this.seen = { ...rev };
     this.propsStale = false;
   }
@@ -284,8 +296,7 @@ export class Renderer implements WorldView {
       new Color().setRGB(s.zenith[0], s.zenith[1], s.zenith[2], SRGBColorSpace),
       this.hazeColor.value,
     );
-    this.props.lineDim.value = 0.35 + 0.65 * s.dayF;
-    this.props.lightsOn.value = s.lightsOn;
+    this.towns.lightsOn.value = s.lightsOn;
     this.terrain.lightsOn.value = s.lightsOn;
   }
 
@@ -299,6 +310,7 @@ export class Renderer implements WorldView {
   setSeason(season: Season): void {
     this.trees.setSeason(season);
     this.grass.setSeason(season);
+    this.towns.setSeason(season === 'winter');
     this.terrain.autumn.value = season === 'autumn' ? 1 : 0;
     this.terrain.winter.value = season === 'winter' ? 1 : 0;
     // Crown colors are per tree, so the trees are rebuilt.

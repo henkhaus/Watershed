@@ -262,8 +262,8 @@ export class Terrain {
     mat.colorNode = c;
     // At night, lamplight pools on town ground and main roads show faintly.
     const lamp = sst(0.25, 0.85, ov.b)
-      .mul(0.5)
-      .add(sst(0.55, 0.7, ov.r).mul(0.1));
+      .mul(0.2)
+      .add(sst(0.55, 0.7, ov.r).mul(0.06));
     mat.emissiveNode = color('#ffb25c').mul(lamp).mul(lightsOn).mul(speck.mul(0.5).add(0.6));
     mat.aoNode = mix(float(1), cl.g, aoOn);
     return mat;

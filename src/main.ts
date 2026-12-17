@@ -79,12 +79,15 @@ function clockUI(): void {
   }
   if (W.events.length !== shownEvents) {
     shownEvents = W.events.length;
-    const last = W.events.slice(-5).reverse();
+    const last = W.events.slice(-4).reverse();
     $('feed').replaceChildren(
       ...last.map((e, i) => {
-        const d = document.createElement('div');
-        d.textContent = `${e.year} · ${e.text}`;
-        d.style.opacity = String(1 - i * 0.17);
+        const d = document.createElement('div'),
+          yr = document.createElement('span');
+        yr.className = 'yr';
+        yr.textContent = String(e.year);
+        d.append(yr, e.text);
+        d.style.opacity = String(1 - i * 0.22);
         return d;
       }),
     );
