@@ -83,7 +83,7 @@ export class SimClient {
       W.flatT = h === null ? 0 : h;
     } else if (cmd.type === 'sculpt') {
       sculpt(W, cmd.tool, cmd.x, cmd.z, cmd.radius, cmd.strength, cmd.dt);
-    } else if (cmd.type !== 'restartHistory') {
+    } else if (cmd.type !== 'restartHistory' && cmd.type !== 'favor') {
       this.terrainGate = seq;
     }
     this.post({ type: 'cmd', seq, cmd });

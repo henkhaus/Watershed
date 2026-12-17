@@ -4,7 +4,17 @@ import { DebugRenderer } from './render/debugRenderer';
 import { type Quality, qualityByName } from './render/quality';
 import { Renderer } from './render/renderer';
 import type { WorldView } from './render/view';
-import { type Command, HALF, N, NN, type SculptTool, VM, biomeName } from './sim';
+import {
+  type Command,
+  HALF,
+  N,
+  NN,
+  type SculptTool,
+  type Settlement,
+  TIERS,
+  VM,
+  biomeName,
+} from './sim';
 import { Input } from './ui/input';
 import { Labels } from './ui/labels';
 import { PerfReadout } from './ui/readout';
@@ -44,7 +54,7 @@ const view: WorldView =
     : await Renderer.create(canvas, quality, params.get('webgpu') !== '1');
 if (params.get('view') === 'debug') $('subtitle').textContent = 'Debug view, M0';
 const rig = new CameraRig(canvas, () => sim.world);
-const labels = new Labels($('labels'));
+const labels = new Labels($('labels'), canvas);
 const perf = new PerfReadout($('perf'), () => view.info());
 
 let tool: Tool = 'mountain',
@@ -296,6 +306,73 @@ $('daybtn').onclick = () => {
   $('daybtn').textContent = dayRun ? 'Day passing' : 'Sky paused';
 };
 
+// ---------- town card ----------
+// Clicking a name opens a small card. A living town can be favored there, one at a time.
+let picked: Settlement | null = null,
+  cardKey = '';
+const KIND_WORD: Record<string, string> = {
+  mine: 'Mining camp',
+  beach: 'Seaside resort',
+  ski: 'Ski resort',
+  pass: 'Waystation',
+};
+function townCard(): void {
+  const W = sim.world,
+    s = picked;
+  if (!s || !W.setts.includes(s)) {
+    picked = null;
+    $('town').hidden = true;
+    return;
+  }
+  const fav = s.id === W.favored,
+    can = !s.ruin && s.type === 'town',
+    people = Math.round(s.pop / 10) * 10,
+    key = [s.id, fav, can, people, s.tier, s.ruinKind].join();
+  if (key === cardKey) return;
+  cardKey = key;
+  const tier = TIERS[s.tier];
+  $('tname').textContent = s.name;
+  $('tinfo').textContent = s.ruin
+    ? s.ruinKind === 'ghost'
+      ? 'A ghost town now'
+      : 'Ruins'
+    : `${s.type === 'town' ? tier[0].toUpperCase() + tier.slice(1) : KIND_WORD[s.type]} · ${people.toLocaleString()} people`;
+  $('tnote').textContent = fav
+    ? 'The region looks to this town.'
+    : can
+      ? 'Favor it and the region will look to it: more people, more roads, and the railway first.'
+      : '';
+  $('tnote').hidden = !fav && !can;
+  $('favor').hidden = !can;
+  $('favor').textContent = fav ? 'Let it go its own way' : 'Favor this town';
+  $('favor').classList.toggle('on', fav);
+}
+function closeCard(): void {
+  picked = null;
+  $('town').hidden = true;
+}
+labels.onPick = (s, x, y) => {
+  picked = s;
+  cardKey = '';
+  const el = $('town');
+  el.hidden = false;
+  townCard();
+  const w = el.offsetWidth,
+    h = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px';
+  // Above the name where there is room, so the card does not sit on the town itself.
+  el.style.top = (y - h - 22 >= 8 ? y - h - 22 : Math.min(innerHeight - h - 8, y + 14)) + 'px';
+};
+$('tclose').onclick = closeCard;
+$('favor').onclick = () => {
+  if (!picked) return;
+  void sim.apply({ type: 'favor', id: picked.id === sim.world.favored ? 0 : picked.id });
+};
+canvas.addEventListener('pointerdown', closeCard);
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeCard();
+});
+
 // ---------- loop ----------
 function resize(): void {
   view.resize();
@@ -315,6 +392,7 @@ function draw(now: number, force = false): void {
   $('needle').style.transform = `rotate(${rig.az}rad)`;
   labels.update(W, rig, canvas.clientWidth, canvas.clientHeight);
   clockUI();
+  townCard();
 }
 
 let lt = performance.now(),

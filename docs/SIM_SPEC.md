@@ -11,7 +11,7 @@ The prototype in `reference/prototype-v0.html` implements all of this in one scr
 ## Terrain generation [generate]
 
 - Domain-warped distance from center gives a continent mask; fbm (6 octaves) gives base relief: `e = (fbm - 0.5) * 2.4 + 0.55 - d^2 * 1.1`, `h = e * 14`.
-- On land, add mountains where a low-frequency mask is high: `ridged(x*5, z*5, 5 octaves)^1.5 * mask * 64 * smoothstep(0, 0.25, e)`, plus small fbm detail.
+- On land, add mountains where a low-frequency mask is high: `ridged(x*5, z*5, 5 octaves)^1.5 * mask * 64 * smoothstep(0, 0.25, e)`, plus small fbm detail. (Changed on purpose after M5. See "Intentional changes after M5: mountain ranges" at the end.)
 - Edges within 14 cells are pushed down toward -8 so the region is an island or coast.
 - Then 30,000 erosion droplets.
 
@@ -117,3 +117,38 @@ The port in `src/sim` matches the prototype exactly (see `tests/sim/parity.test.
 - **Building lots** are laid out at the end of the tick that changed them, not on the next animation frame. The size of a ruin no longer depends on frame timing.
 - **Weather** draws from a seeded stream (`seed * 13 + 11 + pass * 7919`) instead of the wall clock, and runs as one step.
 - **Input log.** Every edit is a command stamped with the tick count: `beginStroke`, `sculpt` (tool, position, radius, strength, frame delta), `endStroke`, `undo`, `weather`, `setClimate`, `restartHistory`. A seed plus a log rebuilds the world.
+
+### Intentional changes after M5: mountain ranges
+
+Asked for by Robert after play-testing: new worlds usually came with ranges of needle-like spikes. The prototype's mountain term put a lot of height into very fine ridged noise, which at this fidelity reads as spikes. On a spread of seeds, one land cell in six was steeper than 2.5 vertical units per cell.
+
+- **Shape** (`ranges` in `src/sim/terrain.ts`). The mountain term is now `ranges(x, z) * mask * 44 * smoothstep(0, 0.25, e)`. `ranges` is ridged noise at a lower frequency (2.7 across the map, 4 layers, each 0.45 the size of the last), bent by a slow warp so crests curve. Each finer layer only shows where the coarser one is high, so crests have detail and valleys stay smooth. The result is raised to the power 1.3.
+- **Height.** The tallest ranges reach about 44 units above their base, close to 5,000 m, inside the 3,000 to 6,000 m the vision asks for. The prototype reached 65.
+- **Settling** (`settle`). Before the rain, slopes steeper than 1.9 units per cell (about 46 degrees) slump toward their lowest neighbor, 48 rounds. After the rain, a lighter pass (2.4 units per cell, 12 rounds) lets the walls of fresh gullies slump too.
+- The island mask, base relief, mountain mask, edge sinking and the 30,000 droplets are unchanged.
+- **Every seed gives a different world than before**, including 20261204. The determinism snapshot was updated.
+- **Parity tests.** The prototype can no longer be compared on generation. The tests hand the port's generated heights to the prototype and compare everything after that exactly, as before.
+- The mountain brush is unchanged.
+
+## Intentional changes after M5: favoring a town
+
+Not in the prototype. The player can favor one town at a time (command `favor` with the
+settlement id, or 0 for none). It is a logged command like any other, so replays stay exact.
+While no town is favored, history runs exactly as before; the determinism snapshot did not change.
+
+A favored town, while it stands:
+
+- has 1.8 times the room to grow, and grows at 0.11 a tick where others grow at 0.07;
+- is not held back as a hamlet after 1850, is not drawn down by bigger neighbors, and is never
+  absorbed or emptied out;
+- draws on smaller neighbors as soon as it is larger than they are (others must be 1.5 times larger);
+- is given a road to each of its three nearest neighbors within 70 cells, one every six ticks;
+- is first in line for the railway once it is a village, and for a highway once it is a town.
+
+Only living ordinary towns can be favored. Favoring another town moves the favor. The favor ends
+if the town is ruined or history restarts. Feed lines: "The region begins to look to X" and
+"X goes back to its own pace".
+
+In the app: click a settlement's name to open a small card, then "Favor this town". The favored
+town's name shows a gold star and is always on screen when in view. This adds a click on names
+and changes no existing control; scrolling over a name still pans and zooms.

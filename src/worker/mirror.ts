@@ -14,6 +14,7 @@ export function applyDiff(W: World, d: Diff, keepTerrain = false): void {
   W.rainK = d.climate.rainK;
   W.tempK = d.climate.tempK;
   W.riverThr = d.riverThr;
+  W.favored = d.favored;
 
   const byId = new Map<number, Settlement>();
   for (const s of W.setts) byId.set(s.id, s);

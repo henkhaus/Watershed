@@ -131,6 +131,11 @@ export interface World {
   edges: Map<number, number>;
   rails: Map<number, number>;
   pendingPass: number[];
+  /** Id of the town the player has favored, or 0. */
+  favored: number;
+  /** Tick at which it was favored, and how many extra roads it has been given since. */
+  favorSince: number;
+  favorLinks: number;
   events: SimEvent[];
   lots: BuildingLots;
   lotsDirty: boolean;
@@ -191,6 +196,9 @@ export function createWorld(): World {
     edges: new Map(),
     rails: new Map(),
     pendingPass: [],
+    favored: 0,
+    favorSince: 0,
+    favorLinks: 0,
     events: [],
     lots: {
       count: 0,

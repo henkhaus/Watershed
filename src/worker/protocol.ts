@@ -39,6 +39,7 @@ export interface Diff {
   climate: Climate;
   riverThr: number;
   setts: Settlement[];
+  favored: number;
   terrain?: Record<TerrainField, Float32Array | Int32Array | Uint8Array>;
   overlay?: { j0: number; j1: number; rows: Record<OverlayField, Uint8Array> };
   /** Flat pairs of key and value. Keys can pass 2^32, so they travel as doubles. */

@@ -170,6 +170,42 @@ function blank(W: World, k: number, type: SettlementType): Settlement {
   };
 }
 
+/**
+ * Favor one town, or none with id 0. The region looks to a favored town: it can hold more
+ * people, grows faster, is not drawn away by bigger neighbors, gathers extra roads and is first
+ * in line for the railway and the highway. Only one town is favored at a time.
+ */
+export function favor(W: World, id: number): void {
+  const old = W.setts.find((x) => x.id === W.favored);
+  if (id === 0) {
+    if (old) log(W, `${old.name} goes back to its own pace`);
+    W.favored = 0;
+    return;
+  }
+  const s = W.setts.find((x) => x.id === id);
+  if (!s || s.ruin || s.type !== 'town' || s.id === W.favored) return;
+  W.favored = s.id;
+  W.favorSince = W.tickCount;
+  W.favorLinks = 0;
+  log(W, `The region begins to look to ${s.name}`);
+}
+
+/** Give the favored town a road to its next nearest neighbor, up to three in all. */
+export function favorRoad(W: World, s: Settlement): void {
+  const near = W.setts
+    .filter((t) => t !== s && !t.ruin && t.type !== 'pass')
+    .map((t) => [Math.hypot(t.i - s.i, t.j - s.j), t] as [number, Settlement])
+    .filter((p) => p[0] < 70)
+    .sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+  const to = near[W.favorLinks]?.[1];
+  W.favorLinks++;
+  if (!to || !route(W, s.k, to.k, W.year > 1900 ? 2 : 1)) return;
+  s.links++;
+  to.links++;
+  s.cap = capFor(W, s);
+  if (to.type === 'town') to.cap = capFor(W, to);
+}
+
 /** Try to found one ordinary settlement at the best of 400 sampled cells. */
 export function found(W: World): void {
   const { SUIT, setts, simR, year } = W;
