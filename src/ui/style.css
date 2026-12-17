@@ -46,7 +46,7 @@ input[type='range'] { width: 100%; accent-color: var(--acc); margin: 4px 0 0; he
   border-radius: 6px; padding: 6px 10px; font-size: 15px; white-space: nowrap;
 }
 #readout:empty { display: none; }
-#perf { right: auto; left: 280px; bottom: 12px; font-variant-numeric: tabular-nums; font-size: 13px; }
+#perf { bottom: 52px; font-variant-numeric: tabular-nums; font-size: 13px; }
 #hint {
   position: fixed; right: 12px; top: 12px; max-width: 300px; text-align: right; font-size: 13px; color: #f3ecd8;
   text-shadow: 0 1px 0 #10202e, 1px 0 0 #10202e, 0 -1px 0 #10202e, -1px 0 0 #10202e;

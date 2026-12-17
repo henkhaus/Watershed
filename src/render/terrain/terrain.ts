@@ -97,6 +97,8 @@ export class Terrain {
   readonly tempK = uniform(0.6);
   readonly detailOn = uniform(1);
   readonly aoOn = uniform(1);
+  /** 0 to 1, how strongly towns glow at night. */
+  readonly lightsOn = uniform(0);
   private readonly meshes: Mesh[] = [];
   private quads = 0;
 
@@ -131,7 +133,7 @@ export class Terrain {
 
   private makeMaterial(): MeshLambertNodeMaterial {
     const { height, clim, overlay, detail } = this.fields;
-    const { tempK, detailOn, aoOn } = this;
+    const { tempK, detailOn, aoOn, lightsOn } = this;
 
     const crWeights = (f: Node): Node[] => [
       f.mul(-0.5).add(1).mul(f).sub(0.5).mul(f),
@@ -224,8 +226,8 @@ export class Terrain {
     const bed = mix(color('#cdbd8c'), color('#6f806b'), sst(0, 8, vH.negate()));
     c = mix(c, bed, sst(0.15, -0.25, vH));
 
-    // Rivers, farms, lots and roads are tints for now. They get real geometry in M2 and M4.
-    c = mix(c, color('#5aa9e0'), sst(0.25, 0.6, ov.a).mul(0.9));
+    // A damp, darker bed under the river ribbons. Farms, lots and roads are tints until M4.
+    c = mix(c, color('#5f7f78'), sst(0.2, 0.6, ov.a).mul(0.55));
     const cell = ivec2(clamp(floor(vG.add(0.5)), 0, N - 1));
     const farmType = textureLoad(overlay, cell).g.mul(3).add(0.5).floor();
     const plot = fract(float(cell.x.add(cell.y)).mul(0.5)).mul(2); // checker 0 or 1
@@ -249,6 +251,11 @@ export class Terrain {
     c = c.mul(mix(float(1), speck.mul(0.16).add(0.92), detailOn));
 
     mat.colorNode = c;
+    // At night, lamplight pools on town ground and main roads show faintly.
+    const lamp = sst(0.25, 0.85, ov.b)
+      .mul(0.5)
+      .add(sst(0.55, 0.7, ov.r).mul(0.1));
+    mat.emissiveNode = color('#ffb25c').mul(lamp).mul(lightsOn).mul(speck.mul(0.5).add(0.6));
     mat.aoNode = mix(float(1), cl.g, aoOn);
     return mat;
   }

@@ -48,6 +48,7 @@ let tool: Tool = 'mountain',
   tps = 1,
   lastTps = 1,
   tod = 9.5,
+  animT = 0,
   dayRun = true,
   running = true;
 
@@ -296,6 +297,7 @@ resize();
 function draw(now: number, force = false): void {
   const W = sim.world;
   view.setSky(tod);
+  view.setTime(animT);
   rig.place();
   view.sync(W, now, force);
   view.render(rig);
@@ -314,6 +316,8 @@ function frame(now: number): void {
   const W = sim.world;
   input.applyKeys(dt);
   rig.update(dt);
+  // Water and clouds move on their own clock, which stands still while the loop is stopped.
+  animT += dt;
   if (dayRun) {
     tod = (tod + (dt * 24) / 360) % 24;
     if (now - todShown > 500) {
