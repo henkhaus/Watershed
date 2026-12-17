@@ -1,4 +1,4 @@
-import { N, type World, refreshDisplayHeight } from './grid';
+import { N, NN, type World, refreshDisplayHeight } from './grid';
 import { fbm, ridged, sstep, vnoise } from './noise';
 import { Rng } from './rng';
 
@@ -20,14 +20,90 @@ export function generate(W: World, s: number): void {
       if (e > 0) {
         const m = sstep(0.36, 0.58, fbm(x * 1.6 + 3, z * 1.6, 3, s + 7));
         h +=
-          Math.pow(ridged(x * 5, z * 5, 5, s + 13), 1.5) * m * 64 * sstep(0, 0.25, e) +
-          fbm(x * 9, z * 9, 3, s + 20) * 2;
+          ranges(x, z, s) * m * RANGE_HEIGHT * sstep(0, 0.25, e) + fbm(x * 9, z * 9, 3, s + 20) * 2;
       }
       const edge = Math.min(i, j, N - 1 - i, N - 1 - j);
       if (edge < 14) h = Math.min(h, -8 + (h + 8) * sstep(0, 14, edge));
       H[j * N + i] = Math.max(-12, h);
     }
+  settle(H, TALUS, 48);
   droplets(W, 30000, new Rng(s * 7 + 3));
+  // Rain cuts gullies with walls steeper than rock holds. Let those slump a little too.
+  settle(H, TALUS * 1.25, 12);
+}
+
+/** Height of the tallest ranges above their base, in vertical units (110 m each). */
+const RANGE_HEIGHT = 44;
+/** Steepest slope loose rock holds, in vertical units per cell: about 46 degrees. */
+const TALUS = 1.9;
+
+/**
+ * Mountain ranges, 0 to 1. Ridged noise bent by a slow warp so crests curve, broad at the base,
+ * with finer ridges only near the crests so valleys stay smooth. An intentional change from the
+ * prototype, whose ranges came out as needles at this fidelity.
+ */
+function ranges(x: number, z: number, s: number): number {
+  const wx = x * 2.7 + (fbm(x * 2.2 + 11, z * 2.2, 2, s + 41) - 0.5) * 0.9,
+    wz = z * 2.7 + (fbm(x * 2.2, z * 2.2 + 11, 2, s + 42) - 0.5) * 0.9;
+  let t = 0,
+    a = 0.5,
+    f = 1,
+    n = 0,
+    w = 1;
+  for (let i = 0; i < 4; i++) {
+    const r = 1 - Math.abs(vnoise(wx * f, wz * f, s + 13 + i * 31) * 2 - 1),
+      v = r * r;
+    t += a * v * w;
+    n += a;
+    // The next, finer layer only shows where this one is high.
+    w = Math.min(1, v * 1.5);
+    a *= 0.45;
+    f *= 2.07;
+  }
+  return Math.pow(t / n, 1.3);
+}
+
+// The eight neighbors and their distances.
+const AROUND: [number, number, number][] = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, Math.SQRT2],
+  [-1, 1, Math.SQRT2],
+  [1, -1, Math.SQRT2],
+  [-1, -1, Math.SQRT2],
+];
+
+/**
+ * Let slopes steeper than the talus angle slump toward their lowest neighbor, as scree does.
+ * This caps how steep generated land can be without flattening ridges or valleys.
+ */
+export function settle(H: Float32Array, talus: number, rounds: number): void {
+  const move = new Float32Array(NN);
+  for (let r = 0; r < rounds; r++) {
+    move.fill(0);
+    for (let j = 1; j < N - 1; j++)
+      for (let i = 1; i < N - 1; i++) {
+        const k = j * N + i,
+          h = H[k];
+        if (h <= 0) continue;
+        let best = 0,
+          to = -1;
+        for (const [di, dj, d] of AROUND) {
+          const over = (h - H[k + dj * N + di]) / d - talus;
+          if (over > best) {
+            best = over;
+            to = k + dj * N + di;
+          }
+        }
+        if (to < 0) continue;
+        const a = best * 0.3;
+        move[k] -= a;
+        move[to] += a;
+      }
+    for (let k = 0; k < NN; k++) H[k] += move[k];
+  }
 }
 
 // Erosion brush: radius-2 cone weights, normalized.

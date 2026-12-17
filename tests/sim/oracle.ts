@@ -66,7 +66,12 @@ export interface Oracle {
   RAILS: Map<number, number>;
   log: string[];
   year(): number;
-  newWorld(seed: number): void;
+  /**
+   * Start a world. The port's terrain shape differs from the prototype's on purpose (see
+   * docs/SIM_SPEC.md), so the port's generated heights are handed in and everything after
+   * generation is compared.
+   */
+  newWorld(seed: number, heights: Float32Array): void;
   /** One history tick followed by the per-frame building refresh. */
   step(): void;
   setClimate(windB: number, rainK: number, tempK: number): void;
@@ -99,7 +104,7 @@ export function loadOracle(): Oracle {
     'sliderLabels();placeCam();requestAnimationFrame(frame);newWorld(20261204);',
     `Object.assign(__X,{H,HD,F,ACC,RAIN,WL,CV,SUIT,REC,KIND,FEAT,DW,ROAD,RAILC,FARM,BUILT,setts,EDGES,RAILS,biomeName,
       year:()=>year,
-      newWorld(s){windB=270;rainK=.8;tempK=.6;generate(s);resetHistory();fullUpdate();undo.length=0;__X.log.length=0},
+      newWorld(s,h){windB=270;rainK=.8;tempK=.6;generate(s);H.set(h);resetHistory();fullUpdate();undo.length=0;__X.log.length=0},
       step(){tick();if(dirty.size)applyDirty()},
       setClimate(w,r,t){windB=w;rainK=r;tempK=t;fullUpdate()},
       beginStroke(t,gx,gz,size,str){tool=t;$('size').value=size;$('str').value=str;hit={x:gx-HALF,z:gz-HALF};beginStroke()},

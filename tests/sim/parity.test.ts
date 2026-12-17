@@ -62,8 +62,8 @@ describe('port matches the prototype exactly', () => {
 
   it('seed 20261204: land, full history, then edits', () => {
     const seed = 20261204;
-    o.newWorld(seed);
     const sim = new Sim(seed);
+    o.newWorld(seed, sim.world.H);
     const W = sim.world;
     compareLand(W, o);
     for (let k = 0; k < NN; k += 97) expect(biomeName(W, k)).toBe(o.biomeName(k));
@@ -101,8 +101,8 @@ describe('port matches the prototype exactly', () => {
 
   it('seed 4242: every brush, undo, weather and restart', () => {
     const seed = 4242;
-    o.newWorld(seed);
     const sim = new Sim(seed);
+    o.newWorld(seed, sim.world.H);
     const W = sim.world;
     compareLand(W, o);
     runBoth(sim, o, 1900);
