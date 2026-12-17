@@ -91,5 +91,61 @@ test('fixed scenes', async ({ page }) => {
       );
       await page.screenshot({ path: `screens/${name}.png` });
     }
+  // Optional vegetation views: a close look at each kind of growth, and the seasons.
+  if (process.env.SHOTS_VEG) {
+    const veg = async (name: string, kind: string, season: string, viewH: number) => {
+      const note = await page.evaluate(
+        ([kind, season, viewH]) => {
+          const w = window.__watershed,
+            W = w.sim.world,
+            N = 256;
+          // The cell with the most of this growth around it.
+          const want = (k: number) => {
+            if (W.KIND[k] !== 0 || W.FARM[k] || W.BUILT[k] || W.H[k] < 1) return 0;
+            const t = W.tempK + 0.16 * (((k / N) | 0) / N - 0.5) - Math.max(0, W.H[k]) * 0.02;
+            if (kind === 'broadleaf') return W.RAIN[k] > 0.85 && t > 0.5 ? 1 : 0;
+            if (kind === 'conifer') return W.RAIN[k] > 0.8 && t < 0.42 && t > 0.26 ? 1 : 0;
+            if (kind === 'shrub') return W.RAIN[k] > 0.2 && W.RAIN[k] < 0.42 ? 1 : 0;
+            return W.RAIN[k] > 0.4 && W.RAIN[k] < 0.62 ? 1 : 0;
+          };
+          let best = 0,
+            bestN = -1;
+          for (let j = 8; j < N - 8; j += 2)
+            for (let i = 8; i < N - 8; i += 2) {
+              let n = 0;
+              for (let dj = -4; dj <= 4; dj += 2)
+                for (let di = -4; di <= 4; di += 2) n += want((j + dj) * N + i + di);
+              if (n > bestN) {
+                bestN = n;
+                best = j * N + i;
+              }
+            }
+          const x = (best % N) - 128,
+            z = ((best / N) | 0) - 128;
+          w.setSeason(season as 'summer');
+          w.setTod(15.5);
+          w.rig.jump(x, z, w.clearAz(x, z, 0.4), 0.4, viewH as number);
+          w.draw();
+          w.draw();
+          return `${kind} at ${x},${z} score ${bestN}`;
+        },
+        [kind, season, viewH] as const,
+      );
+      console.log(`${name}: ${note}`);
+      await page.screenshot({ path: `screens/${name}.png` });
+    };
+    const one = process.env.SHOTS_VEG;
+    const views: [string, string, string, number][] = [
+      ['veg-broadleaf', 'broadleaf', 'summer', 14],
+      ['veg-conifer', 'conifer', 'summer', 14],
+      ['veg-shrub', 'shrub', 'summer', 14],
+      ['veg-meadow', 'meadow', 'summer', 9],
+      ['veg-autumn', 'broadleaf', 'autumn', 40],
+      ['veg-winter', 'conifer', 'winter', 40],
+    ];
+    for (const [name, kind, season, viewH] of views)
+      if (one === '1' || one === name) await veg(name, kind, season, viewH);
+    await page.evaluate(() => window.__watershed.setSeason('summer'));
+  }
   expect(errors).toEqual([]);
 });

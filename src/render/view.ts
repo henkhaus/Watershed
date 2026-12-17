@@ -18,6 +18,8 @@ export interface WorldView {
   setTime(t: number): void;
   setRing(W: World, at: { x: number; z: number } | null, radius: number): void;
   setQuality(q: Quality): void;
+  /** Display only. The sim has no seasons. */
+  setSeason(season: 'summer' | 'autumn' | 'winter'): void;
   render(rig: CameraRig): void;
   /** Short description of the backend, for the frame-time readout. */
   info(): string;

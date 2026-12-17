@@ -20,8 +20,11 @@ import type { Quality } from './quality';
 import { CLOUD_ALTITUDE, Clouds } from './sky/clouds';
 import { SkyDome, skyAt } from './sky/sky';
 import { Fields } from './terrain/fields';
+import { displayHeight } from './terrain/heightField';
 import { Terrain } from './terrain/terrain';
 import type { WorldView } from './view';
+import { Grass } from './vegetation/grass';
+import { type Season, Trees } from './vegetation/trees';
 import { Water } from './water/water';
 
 // Nodes are typed loosely here for the same reason as in the terrain material.
@@ -64,6 +67,10 @@ export class Renderer implements WorldView {
   private readonly terrain: Terrain;
   private readonly props: Props;
   private readonly water: Water;
+  private readonly trees: Trees;
+  private readonly grass: Grass;
+  private world: World | null = null;
+  private now = 0;
   private readonly clouds = new Clouds();
   private readonly sky = new SkyDome(this.clouds);
   private readonly sun = new DirectionalLight(0xffffff, 1);
@@ -83,8 +90,6 @@ export class Renderer implements WorldView {
   private readonly hazeFar = uniform(2000);
   private csm: CSMShadowNode | null = null;
   private seen = { terrain: -1, overlay: -1, routes: -1, lots: -1 };
-  private treesDirty = true;
-  private lastTrees = -1e9;
   private propsStale = false;
 
   private constructor(
@@ -94,6 +99,18 @@ export class Renderer implements WorldView {
     this.terrain = new Terrain(this.fields, q.chunkQuads);
     this.props = new Props(this.scene, this.fields, q);
     this.water = new Water(this.scene, this.fields);
+    const ground = (gx: number, gz: number) =>
+      displayHeight(
+        this.fields.heightData,
+        this.fields.detailData,
+        this.fields.mask,
+        this.q.detail,
+        gx,
+        gz,
+      );
+    this.trees = new Trees(q, ground);
+    this.grass = new Grass(q, ground, this.trees.time, this.trees.windOn);
+    this.scene.add(this.trees.group, this.grass.group);
     this.scene.add(this.terrain.group, this.sky.mesh, this.hemi, this.sun, this.sun.target);
 
     // Cloud shadows: the sun's light is dimmed where the cloud field sits between it and the
@@ -189,6 +206,8 @@ export class Renderer implements WorldView {
     this.q = q;
     this.terrain.setResolution(q.chunkQuads);
     this.props.setQuality(q);
+    this.trees.setQuality(q);
+    this.grass.setQuality(q);
     this.applyQualityUniforms();
     if (shadowsChanged) {
       this.applyShadows();
@@ -210,7 +229,7 @@ export class Renderer implements WorldView {
     this.fields.updateTerrain(W, i0, j0, i1, j1);
   }
 
-  sync(W: World, now: number, force = false): void {
+  sync(W: World, now: number, _force = false): void {
     const rev = W.rev,
       seen = this.seen,
       stale = this.propsStale;
@@ -223,15 +242,13 @@ export class Renderer implements WorldView {
     }
     if (terrain || overlay) {
       this.fields.updateOverlay(W);
-      this.treesDirty = true;
+      this.trees.update(W, terrain);
+      this.grass.invalidate();
     }
+    this.world = W;
+    this.now = now;
     if (terrain || rev.routes !== seen.routes) this.props.updateLines(W);
     if (terrain || rev.lots !== seen.lots) this.props.updateBuildings(W);
-    if (this.treesDirty && (force || terrain || now - this.lastTrees > 1500)) {
-      this.props.updateTrees(W);
-      this.treesDirty = false;
-      this.lastTrees = now;
-    }
     this.seen = { ...rev };
     this.propsStale = false;
   }
@@ -274,8 +291,18 @@ export class Renderer implements WorldView {
 
   setTime(t: number): void {
     this.clouds.time.value = t;
+    this.trees.time.value = t;
     this.water.time.value = t;
     this.sky.time.value = t;
+  }
+
+  setSeason(season: Season): void {
+    this.trees.setSeason(season);
+    this.grass.setSeason(season);
+    this.terrain.autumn.value = season === 'autumn' ? 1 : 0;
+    this.terrain.winter.value = season === 'winter' ? 1 : 0;
+    // Crown colors are per tree, so the trees are rebuilt.
+    this.propsStale = true;
   }
 
   setRing(W: World, at: { x: number; z: number } | null, radius: number): void {
@@ -291,6 +318,8 @@ export class Renderer implements WorldView {
     cam.updateMatrixWorld();
     this.hazeSunView.value.copy(this.hazeSun).transformDirection(cam.matrixWorldInverse);
     this.sky.mesh.position.copy(cam.position);
+    this.trees.frame(cam.position);
+    if (this.world) this.grass.frame(this.world, rig, this.now);
     const dir = this.sun.userData.dir as { x: number; y: number; z: number } | undefined;
     if (dir) {
       this.sun.target.position.copy(rig.tgt);

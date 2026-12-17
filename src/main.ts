@@ -280,6 +280,8 @@ qualitySel.onchange = () => {
   localStorage.setItem('watershed.quality', quality.name);
   view.setQuality(quality);
 };
+const seasonSel = $<HTMLSelectElement>('season');
+seasonSel.onchange = () => view.setSeason(seasonSel.value as 'summer' | 'autumn' | 'winter');
 $('daybtn').onclick = () => {
   dayRun = !dayRun;
   $('daybtn').classList.toggle('on', dayRun);
@@ -420,6 +422,10 @@ const debug = {
   },
   draw() {
     draw(performance.now(), true);
+  },
+  setSeason(s: 'summer' | 'autumn' | 'winter') {
+    seasonSel.value = s;
+    view.setSeason(s);
   },
   /** Point the camera and the sun at one of the fixed scenes, then draw it. */
   scene(name: string): SceneInfo {
