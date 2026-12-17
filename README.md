@@ -33,3 +33,5 @@ npm run format     # Prettier
 `PW_CHROMIUM_PATH` to one you already have.
 
 Add `?seed=1234` to the address to open a particular world. Press the backtick key for the frame-time readout.
+
+Other address options: `?quality=high|medium|low`, `?webgpu=1` to use the WebGPU backend, `?view=debug` for the M0 debug view.
