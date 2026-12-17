@@ -12,7 +12,7 @@
       <header>
         <div>
           <h1>Watershed</h1>
-          <div class="sub">Debug view, M0</div>
+          <div class="sub" id="subtitle">M1 terrain</div>
         </div>
         <button id="fold" aria-label="Fold panel">–</button>
       </header>
@@ -30,7 +30,14 @@
         <label>Time of day <span id="todv">9:30 am</span><input type="range" id="tod" min="0" max="24" step="0.05" value="9.5" /></label>
         <div class="row"><button id="daybtn" class="on">Day passing</button></div>
         <h2>World</h2>
-        <div class="row"><button id="new">New world</button></div>
+        <div class="row">
+          <button id="new">New world</button>
+          <select id="quality" aria-label="Quality">
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
         <div class="sub" id="seedv"></div>
       </div>
     </aside>

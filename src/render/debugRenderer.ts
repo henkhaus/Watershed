@@ -21,6 +21,7 @@ import {
 import { HALF, MAX_BUILDINGS, N, NN, type World, hash, slope, sstep, temp } from '../sim';
 import { type CameraRig, hAt } from './camera';
 import { C, type RGB, TOWN_PALETTES, landColor, waterVert } from './palette';
+import type { WorldView } from './view';
 
 const MAX_TREES = 22000;
 
@@ -108,7 +109,7 @@ function gridGeometry(): BufferGeometry {
  * The M0 debug view: flat-shaded terrain colored by biome, flat water, rivers and routes as
  * lines, boxes for buildings and simple trees. It reads the world and never writes it.
  */
-export class DebugRenderer {
+export class DebugRenderer implements WorldView {
   readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly U = {
@@ -481,6 +482,12 @@ export class DebugRenderer {
     }
     this.ringGeo.attributes.position.needsUpdate = true;
     this.ring.visible = true;
+  }
+
+  setQuality(): void {}
+
+  info(): string {
+    return 'WebGL · debug view';
   }
 
   render(rig: CameraRig): void {

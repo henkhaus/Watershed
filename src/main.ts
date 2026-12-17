@@ -1,6 +1,9 @@
 import './ui/style.css';
 import { CameraRig, hAt } from './render/camera';
 import { DebugRenderer } from './render/debugRenderer';
+import { qualityByName } from './render/quality';
+import { Renderer } from './render/renderer';
+import type { WorldView } from './render/view';
 import { type Command, HALF, N, NN, type SculptTool, Sim, VM, biomeName } from './sim';
 import { Input } from './ui/input';
 import { Labels } from './ui/labels';
@@ -20,12 +23,21 @@ const TOOLS: [Tool, string][] = [
 ];
 
 const canvas = $<HTMLCanvasElement>('c');
-const startSeed = Number(new URLSearchParams(location.search).get('seed')) || 20261204;
+const params = new URLSearchParams(location.search);
+const startSeed = Number(params.get('seed')) || 20261204;
 let sim = new Sim(startSeed);
-const view = new DebugRenderer(canvas);
+let quality = qualityByName(params.get('quality') || localStorage.getItem('watershed.quality'));
+// The M0 debug view stays reachable with ?view=debug.
+// The WebGL2 backend is the default for now because it is the one the screenshots exercise.
+// ?webgpu=1 switches to WebGPU where the browser has it.
+const view: WorldView =
+  params.get('view') === 'debug'
+    ? new DebugRenderer(canvas)
+    : await Renderer.create(canvas, quality, params.get('webgpu') !== '1');
+if (params.get('view') === 'debug') $('subtitle').textContent = 'Debug view, M0';
 const rig = new CameraRig(canvas, () => sim.world);
 const labels = new Labels($('labels'));
-const perf = new PerfReadout($('perf'));
+const perf = new PerfReadout($('perf'), () => view.info());
 
 let tool: Tool = 'mountain',
   stroke = false,
@@ -264,6 +276,13 @@ $<HTMLInputElement>('tod').addEventListener('input', () => {
   tod = num('tod');
   $('todv').textContent = fmtTod(tod);
 });
+const qualitySel = $<HTMLSelectElement>('quality');
+qualitySel.value = quality.name;
+qualitySel.onchange = () => {
+  quality = qualityByName(qualitySel.value);
+  localStorage.setItem('watershed.quality', quality.name);
+  view.setQuality(quality);
+};
 $('daybtn').onclick = () => {
   dayRun = !dayRun;
   $('daybtn').classList.toggle('on', dayRun);

@@ -27,6 +27,8 @@ test('fixed scenes', async ({ page }) => {
   });
   for (const name of SCENES) {
     const info = await page.evaluate((n) => window.__watershed.scene(n), name);
+    // A second frame lets the shadow cascades settle on the new camera.
+    await page.evaluate(() => window.__watershed.draw());
     console.log(`${name}: ${info.note}`);
     await page.screenshot({ path: `screens/${name}.png` });
   }
@@ -49,6 +51,7 @@ test('fixed scenes', async ({ page }) => {
     w.runTo(2026);
     return w.scene('ski-range');
   });
+  await page.evaluate(() => window.__watershed.draw());
   console.log(`ski-range: ${ski.note}`);
   await page.screenshot({ path: 'screens/ski-range.png' });
   expect(errors).toEqual([]);
