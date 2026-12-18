@@ -1,4 +1,7 @@
-import { KIND_RIVER, N, NN, type World } from '../../sim';
+import { KIND_RIVER, KIND_SEA, N, NN, type World } from '../../sim';
+
+/** Sea shallower than this reads as wet sand, so a river is drawn on across it. */
+const SHOAL = 0.5;
 
 /** One river reach, source to end. */
 export interface RiverPath {
@@ -47,6 +50,15 @@ export function traceRivers(W: World): RiverPath[] {
       cells.push(r);
       if (!isChannel(W, r)) {
         end = 'water';
+        // Across a shoal the sea is too thin to show. Carry on to deeper water, so the river
+        // is not left stopping on what looks like beach.
+        let s = r;
+        for (let q = 0; q < 14 && W.KIND[s] === KIND_SEA && W.H[s] > -SHOAL; q++) {
+          const nx = REC[s];
+          if (nx < 0 || nx === s || W.KIND[nx] !== KIND_SEA || cells.includes(nx)) break;
+          cells.push(nx);
+          s = nx;
+        }
         break;
       }
       if (main[r] !== c) {

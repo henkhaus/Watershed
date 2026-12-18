@@ -19,7 +19,7 @@ import { HALF, KIND_LAKE, KIND_SEA, N, NN, type World } from '../../sim';
 import { slopeData, tileFbm } from '../noiseTex';
 import type { Fields } from '../terrain/fields';
 import { displayHeight } from '../terrain/heightField';
-import { cellX, cellZ, riverWidth, traceRivers } from './riverPaths';
+import { cellX, cellZ, isChannel, riverWidth, traceRivers } from './riverPaths';
 
 // Nodes are typed loosely here for the same reason as in the terrain material.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -333,7 +333,11 @@ export class Water {
         sx[q] = cx[q] * 0.5 + (cx[q - 1] + cx[q + 1]) * 0.25;
         sz[q] = cz[q] * 0.5 + (cz[q - 1] + cz[q + 1]) * 0.25;
       }
-      for (let q = 0; q < n; q++) cw[q] = riverWidth(W, cells[Math.min(q, n - 2)]);
+      // Cells past the last channel cell (still water, or a shoal crossed on the way to it)
+      // keep that cell's width.
+      let lastCh = 0;
+      for (let q = 0; q < n; q++) if (isChannel(W, cells[q])) lastCh = q;
+      for (let q = 0; q < n; q++) cw[q] = riverWidth(W, cells[Math.min(q, lastCh)]);
       if (path.end === 'water') {
         // An estuary opens out as it meets still water.
         cw[n - 1] *= 1.9;
