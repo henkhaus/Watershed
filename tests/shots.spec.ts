@@ -265,5 +265,40 @@ test('fixed scenes', async ({ page }) => {
     });
     await page.screenshot({ path: 'screens/favor-2026.png' });
   }
+  // SHOTS_UI=1: the panel on a short laptop screen, map mode, and cinematic mode.
+  if (process.env.SHOTS_UI) {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    const fits = await page.evaluate(async () => {
+      const w = window.__watershed;
+      await w.load(20261204);
+      await w.runTo(2026);
+      w.setTod(13);
+      w.rig.jump(0, 0, Math.PI * 0.25, 0.5, 120);
+      w.draw();
+      w.draw();
+      const p = document.getElementById('panel')!;
+      return p.scrollHeight <= p.clientHeight;
+    });
+    expect(fits).toBe(true);
+    await page.screenshot({ path: 'screens/ui-panel.png' });
+    await page.keyboard.press('m');
+    await page.evaluate(() => {
+      const w = window.__watershed;
+      w.rig.update(10);
+      w.draw();
+      w.draw();
+    });
+    await page.screenshot({ path: 'screens/ui-map.png' });
+    await page.keyboard.press('m');
+    await page.keyboard.press('f');
+    await page.evaluate(() => {
+      const w = window.__watershed;
+      w.rig.update(10);
+      w.draw();
+      w.draw();
+    });
+    await page.screenshot({ path: 'screens/ui-cinematic.png' });
+    await page.keyboard.press('f');
+  }
   expect(errors).toEqual([]);
 });

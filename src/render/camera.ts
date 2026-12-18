@@ -2,6 +2,11 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { HALF, type World, heightAt } from '../sim';
 
 const FOV = 30;
+/** The closest zoom: the height of the view, in cells. */
+const MIN_VIEW = 12;
+/** Map mode looks straight down through a long lens, which is as good as a flat projection. */
+const MAP_FOV = 10;
+const MAP_EL = Math.PI / 2 - 0.0015;
 
 /** World-space height lookup (x and z centered on the map). */
 export function hAt(W: World, x: number, z: number): number | null {
@@ -17,6 +22,10 @@ export class CameraRig {
   el = 0.7;
   elT = this.el;
   viewH = 230;
+  /** Map mode: north up, straight down, the whole land in view. */
+  map = false;
+  private fov = FOV;
+  private before: { x: number; z: number; az: number; el: number; viewH: number } | null = null;
   /** Distance from camera to target, set by place(). */
   dist = 0;
   private readonly dir = new Vector3();
@@ -32,20 +41,51 @@ export class CameraRig {
   }
 
   static clampZoom(v: number): number {
-    return Math.max(18, Math.min(380, v));
+    return Math.max(MIN_VIEW, Math.min(380, v));
+  }
+
+  /** Enter map mode, or leave it and go back to the view from before. */
+  setMap(on: boolean): void {
+    if (on === this.map) return;
+    this.map = on;
+    if (on) {
+      this.before = { x: this.tgt.x, z: this.tgt.z, az: this.azT, el: this.elT, viewH: this.viewH };
+      this.tgt.x = this.tgt.z = 0;
+      this.azT = Math.round(this.az / (2 * Math.PI)) * 2 * Math.PI;
+      this.elT = MAP_EL;
+      const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+      this.viewH = 2 * HALF * 1.04 * Math.max(1, 1 / aspect);
+    } else if (this.before) {
+      const b = this.before;
+      this.tgt.x = b.x;
+      this.tgt.z = b.z;
+      this.azT = b.az;
+      this.elT = b.el;
+      this.viewH = b.viewH;
+    }
+  }
+
+  /** Turning or tilting by hand leaves map mode where it stands. */
+  private leaveMap(): void {
+    if (!this.map) return;
+    this.map = false;
+    this.viewH = CameraRig.clampZoom(this.viewH);
   }
 
   orbit(dx: number, dy: number): void {
+    this.leaveMap();
     this.az -= dx * 0.006;
     this.azT = this.az;
     this.el = this.elT = Math.max(0.05, Math.min(1.45, this.el + dy * 0.004));
   }
 
   tilt(d: number): void {
+    this.leaveMap();
     this.el = this.elT = Math.max(0.05, Math.min(1.45, this.el + d));
   }
 
   resetNorth(): void {
+    this.leaveMap();
     this.azT = Math.round(this.az / (2 * Math.PI)) * 2 * Math.PI;
     this.elT = 0.7;
   }
@@ -75,7 +115,9 @@ export class CameraRig {
   /** Zoom by factor f, keeping the ground under the cursor in place. */
   zoomAt(f: number, cx: number, cy: number): void {
     const a = this.ground(cx, cy);
-    this.viewH = CameraRig.clampZoom(this.viewH * f);
+    this.viewH = this.map
+      ? Math.max(MIN_VIEW, Math.min(900, this.viewH * f))
+      : CameraRig.clampZoom(this.viewH * f);
     this.place();
     const b = this.ground(cx, cy);
     if (a && b) {
@@ -102,6 +144,7 @@ export class CameraRig {
   update(dt: number): void {
     this.az += (this.azT - this.az) * Math.min(1, dt * 7);
     this.el += (this.elT - this.el) * Math.min(1, dt * 7);
+    this.fov += ((this.map ? MAP_FOV : FOV) - this.fov) * Math.min(1, dt * 7);
     const gh = hAt(this.world(), this.tgt.x, this.tgt.z);
     this.tgt.y += ((gh === null ? 0 : Math.max(gh, 0)) - this.tgt.y) * Math.min(1, dt * 4);
   }
@@ -113,6 +156,8 @@ export class CameraRig {
     this.clampTarget();
     const gh = hAt(this.world(), this.tgt.x, this.tgt.z);
     this.tgt.y = gh === null ? 0 : Math.max(gh, 0);
+    this.map = false;
+    this.fov = FOV;
     this.az = this.azT = az;
     this.el = this.elT = el;
     this.viewH = CameraRig.clampZoom(viewH);
@@ -123,7 +168,8 @@ export class CameraRig {
   place(): void {
     const cam = this.cam,
       tgt = this.tgt;
-    const D = this.viewH / 2 / Math.tan((FOV * Math.PI) / 360);
+    const D = this.viewH / 2 / Math.tan((this.fov * Math.PI) / 360);
+    cam.fov = this.fov;
     this.dist = D;
     cam.aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
     cam.near = Math.max(0.3, D * 0.01);

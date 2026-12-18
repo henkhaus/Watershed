@@ -96,6 +96,7 @@ export class Renderer implements WorldView {
   private readonly hazeNear = uniform(200);
   private readonly hazeDensity = uniform(0.001);
   private readonly hazeFar = uniform(2000);
+  private readonly hazeFarStart = uniform(800);
   private csm: CSMShadowNode | null = null;
   private seen = { terrain: -1, overlay: -1, routes: -1, lots: -1 };
   private propsStale = false;
@@ -140,7 +141,7 @@ export class Renderer implements WorldView {
     const haze = float(1)
       .sub(exp(max(d.sub(this.hazeNear), 0).mul(this.hazeDensity).mul(low).negate()))
       .mul(0.7);
-    const farFade = smoothstep(this.hazeFar.mul(0.4), this.hazeFar, d);
+    const farFade = smoothstep(this.hazeFarStart, this.hazeFar, d);
     // Built in view space and without pow: on instanced meshes the world-space form of this
     // term came out undefined and turned trees pale at night.
     const t1 = max(dot(normalize(positionView), this.hazeSunView), 0);
@@ -340,6 +341,8 @@ export class Renderer implements WorldView {
     this.hazeNear.value = rig.dist * 1.05 + 30;
     this.hazeDensity.value = 1 / (rig.dist * 3 + 480);
     this.hazeFar.value = rig.dist + 1900;
+    // Map mode looks down a long lens from far away; the fade must still start beyond the land.
+    this.hazeFarStart.value = Math.max(this.hazeFar.value * 0.4, rig.dist * 1.1 + 200);
     cam.updateMatrixWorld();
     this.hazeSunView.value.copy(this.hazeSun).transformDirection(cam.matrixWorldInverse);
     this.sky.mesh.position.copy(cam.position);

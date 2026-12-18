@@ -67,6 +67,9 @@ let tool: Tool = 'mountain',
   dayRun = true,
   running = true;
 
+/** Cinematic mode: full screen, interface put away, brush at rest. */
+let cine = false;
+
 // ---------- toast, clock, feed ----------
 let toastTimer = 0;
 function toast(m: string, ms?: number): void {
@@ -135,7 +138,7 @@ $('tools').addEventListener('click', (e) => {
   if (b) setTool(b.dataset.t as Tool);
 });
 function drawRing(): void {
-  view.setRing(sim.world, tool === 'look' ? null : input.hit, num('size'));
+  view.setRing(sim.world, tool === 'look' || cine ? null : input.hit, num('size'));
 }
 function readout(): void {
   const hit = input.hit,
@@ -160,11 +163,11 @@ function doUndo(): void {
 
 const input = new Input(canvas, $('cmp'), {
   rig,
-  isLookTool: () => tool === 'look',
+  isLookTool: () => tool === 'look' || cine,
   isStroking: () => stroke,
   beginStroke() {
     const hit = input.hit;
-    if (busy || !hit || tool === 'look') return false;
+    if (busy || !hit || tool === 'look' || cine) return false;
     void sim.apply({ type: 'beginStroke', x: hit.x + HALF, z: hit.z + HALF });
     stroke = true;
     return true;
@@ -196,6 +199,9 @@ const input = new Input(canvas, $('cmp'), {
     else if (k === 'q') rig.azT += Math.PI / 2;
     else if (k === 'e') rig.azT -= Math.PI / 2;
     else if (k === '`') perf.toggle();
+    else if (k === 'f') setCine(!cine);
+    else if (k === 'm') rig.setMap(!rig.map);
+    else if (k === 'escape' && cine) setCine(false);
     else if (k === '[' || k === ']') {
       const s = $<HTMLInputElement>('size');
       s.value = String(+s.value + (k === '[' ? -2 : 2));
@@ -306,6 +312,31 @@ $('daybtn').onclick = () => {
   $('daybtn').textContent = dayRun ? 'Day passing' : 'Sky paused';
 };
 
+// ---------- cinematic mode ----------
+// Full screen with the interface put away. The camera still moves; the brush rests.
+let cineTimer = 0;
+function setCine(on: boolean): void {
+  if (on === cine) return;
+  cine = on;
+  document.body.classList.toggle('cine', on);
+  closeCard();
+  drawRing();
+  $('readout').textContent = '';
+  canvas.style.cursor = on || tool === 'look' ? 'grab' : 'crosshair';
+  clearTimeout(cineTimer);
+  $('cinenote').classList.toggle('show', on);
+  if (on) cineTimer = window.setTimeout(() => $('cinenote').classList.remove('show'), 2600);
+  // Some browsers have no full screen (iPhone Safari). The interface still hides there.
+  if (on) void document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+}
+// Esc leaves full screen on its own; follow it out.
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && cine) setCine(false);
+});
+$('cine').onclick = () => setCine(true);
+$('map').onclick = () => rig.setMap(!rig.map);
+
 // ---------- town card ----------
 // Clicking a name opens a small card. A living town can be favored there, one at a time.
 let picked: Settlement | null = null,
@@ -393,6 +424,7 @@ function draw(now: number, force = false): void {
   labels.update(W, rig, canvas.clientWidth, canvas.clientHeight);
   clockUI();
   townCard();
+  $('map').classList.toggle('on', rig.map);
 }
 
 let lt = performance.now(),

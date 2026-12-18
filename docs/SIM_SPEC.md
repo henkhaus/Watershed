@@ -138,7 +138,10 @@ While no town is favored, history runs exactly as before; the determinism snapsh
 
 A favored town, while it stands:
 
-- has 1.8 times the room to grow, and grows at 0.11 a tick where others grow at 0.07;
+- has 9 times the room to grow, and never less than room for 50,000 once industry is in full
+  swing (a tenth of that before 1750), and grows at 0.11 a tick where others grow at 0.07. In
+  practice it reaches about 50,000 to 60,000 people, five times the largest unfavored city.
+  (First shipped at 1.8 times; Robert asked for five times more.)
 - is not held back as a hamlet after 1850, is not drawn down by bigger neighbors, and is never
   absorbed or emptied out;
 - draws on smaller neighbors as soon as it is larger than they are (others must be 1.5 times larger);
