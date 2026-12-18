@@ -74,7 +74,11 @@ export function tick(W: World): void {
     let eff: number;
     if (s.type === 'town') {
       eff = s.cap * (1 + 3 * u * sstep(300, 1500, s.pop));
-      if (s === fav) eff = Math.max(eff * FAVOR_ROOM, FAVOR_FLOOR * (0.1 + 0.9 * u));
+      // Its room keeps rising after 1980, so it goes on growing where others level off.
+      if (s === fav)
+        eff =
+          Math.max(eff * FAVOR_ROOM, FAVOR_FLOOR * (0.1 + 0.9 * u)) *
+          (1 + Math.max(0, year - 1980) / 70);
       else if (s.tier === 0 && year > 1850) eff *= 0.7;
       let pull = 0;
       if (u2 > 0 && s !== fav)
@@ -88,7 +92,7 @@ export function tick(W: World): void {
     if (s.held) eff *= HELD_ROOM;
     const g = (s === fav ? FAVOR_PACE : 0.07) * s.pop * (1 - s.pop / eff);
     s.pop = Math.max(5, s.pop + Math.max(g, -0.08 * s.pop) + (g > 0 ? 0.4 : 0));
-    const t = targetNB(s.pop);
+    const t = targetNB(s.pop, W.classic);
     if (Math.abs(t - s.nbDrawn) >= Math.max(1, s.nbDrawn * 0.12)) W.lotsDirty = true;
     if (s.type === 'town' && farms(W, s)) W.lotsDirty = true;
     const tr = tierOf(s.pop);

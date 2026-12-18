@@ -11,6 +11,7 @@ import {
   type SettlementType,
   type World,
   hash,
+  sstep,
 } from '../../sim';
 
 export type RGB = [number, number, number];
@@ -26,6 +27,7 @@ export const SHAPES = [
   'hip',
   'hipChimney',
   'block',
+  'tower',
   'ruin',
   'church',
   'headframe',
@@ -60,6 +62,9 @@ export const TOWN_COLORS: Record<SettlementType, { walls: RGB[]; roofs: RGB[] }>
   },
 };
 const CORE_WALLS = ['#c9cbcc', '#d8d4cc', '#bfc4c8'].map(hex);
+const TOWER_WALLS = ['#c9d2da', '#b4c4d2', '#ddd8cd', '#a9bccb', '#d8c7ae'].map(hex);
+/** Radius of the old town in cells. It keeps its houses however large the city grows. */
+const OLD_TOWN = 3.3;
 const CORE_ROOFS = ['#8d9299', '#9a958c', '#7f868e'].map(hex);
 const RUIN: RGB = hex('#b3a996');
 const STONE: RGB = hex('#b5ab9a');
@@ -262,7 +267,17 @@ export function layoutTowns(W: World): { buildings: Building[]; piers: Pier[] } 
     const nb = s.ruin ? Math.ceil(s.nbDrawn * 0.4) : s.nbDrawn,
       R = Math.sqrt(nb),
       big = !s.ruin && s.type === 'town' && s.pop > 3000,
-      tall = big ? 1 + 3.2 * Math.max(0, 1 - d / (R * 0.5)) * (0.4 + h1 * 0.6) : 1 + h1 * 0.25;
+      // The old town at the heart stays as it was built: houses round the church and square.
+      old = d < OLD_TOWN,
+      core = Math.max(0, 1 - Math.max(0, d - OLD_TOWN) / (R * 0.5)),
+      tall = big && !old ? 1 + 3.2 * core * (0.4 + h1 * 0.6) : 1 + h1 * 0.25;
+    // A modern downtown rises just outside the old town of a large city: higher with the
+    // years after 1900 and with size, falling away toward the suburbs.
+    const modern = sstep(1900, 2000, W.year) * sstep(8000, 60000, s.pop),
+      out = Math.max(0, d - OLD_TOWN),
+      // Low beside the old town, highest a few cells out, then down to the suburbs.
+      ring = Math.min(1, out / 2.5) * Math.max(0, 1 - Math.max(0, out - 2.5) / (2.5 + R * 0.16)),
+      rise = big && !old ? modern * ring * (0.25 + h3 * h3 * 0.75) : 0;
 
     // Place: beside the road and facing it, neighbors side by side along it.
     const side = roadSide(W, k),
@@ -302,13 +317,19 @@ export function layoutTowns(W: World): { buildings: Building[]; piers: Pier[] } 
       b.sz *= 0.85;
       b.wall = b.roof = RUIN;
       b.seed = -1;
-    } else if (tall > 2) {
+    } else if (tall > 2 || rise > 0.3) {
       // City core: pale, flat-roofed blocks.
       b.shape = 'block';
       b.sx = b.sz = 0.3 + h2 * 0.06;
       b.sy = 0.26 * tall;
       b.wall = CORE_WALLS[(h2 * 3) | 0];
       b.roof = CORE_ROOFS[(h1 * 3) | 0];
+      if (rise > 0.3) {
+        b.shape = 'tower';
+        b.sx = b.sz = 0.3 + h2 * 0.08;
+        b.sy = 0.7 + rise * 3.2;
+        b.wall = TOWER_WALLS[(h1 * TOWER_WALLS.length) | 0];
+      }
     }
     buildings.push(b);
   }

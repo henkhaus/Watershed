@@ -149,6 +149,29 @@ function block(): MeshBuilder {
   return b;
 }
 
+/** A tall modern tower: many floors of windows in bands, a crown and a mast. */
+function tower(): MeshBuilder {
+  const b = new MeshBuilder();
+  b.box(-0.5, 0.5, 0, 1, -0.5, 0.5, part(WALL), { top: false });
+  b.box(-0.5, 0.5, 1, 1.0001, -0.5, 0.5, part(ROOF), { sides: false });
+  // A set-back crown and a thin mast.
+  b.box(-0.36, 0.36, 1, 1.035, -0.36, 0.36, part(STONE));
+  b.box(-0.03, 0.03, 1.035, 1.11, -0.03, 0.03, part(METAL));
+  let id = 1;
+  const FLOORS = 12;
+  for (let f = 0; f < FLOORS; f++) {
+    const y0 = 0.05 + (f * 0.92) / FLOORS,
+      y1 = y0 + 0.36 / FLOORS;
+    for (const c of [-0.25, 0.25]) {
+      opening(b, 'z', 0.5, 1, c - 0.17, c + 0.17, y0, y1, part(WINDOW, id++));
+      opening(b, 'z', -0.5, -1, c - 0.17, c + 0.17, y0, y1, part(WINDOW, id++));
+      opening(b, 'x', 0.5, 1, c - 0.17, c + 0.17, y0, y1, part(WINDOW, id++));
+      opening(b, 'x', -0.5, -1, c - 0.17, c + 0.17, y0, y1, part(WINDOW, id++));
+    }
+  }
+  return b;
+}
+
 /** Broken walls of uneven height, seen from inside and out. */
 function ruin(): MeshBuilder {
   const b = new MeshBuilder(),
@@ -259,6 +282,7 @@ export function buildingShapes(): Record<Shape, BufferGeometry> {
     hip: g(house(true, false)),
     hipChimney: g(house(true, true)),
     block: g(block()),
+    tower: g(tower()),
     ruin: g(ruin()),
     church: g(church()),
     headframe: g(headframe()),

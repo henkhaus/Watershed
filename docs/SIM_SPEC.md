@@ -196,3 +196,15 @@ level, is drawn as a tunnel with a portal at each end.
   coastlines are as before.
 
 The determinism snapshot was updated for both.
+
+## Intentional changes in M6: city growth
+
+- Lot count: `2 + p^0.55 * 0.32 + max(0, p - 5000)^0.72 * 0.22`, capped at 1,600 (the prototype
+  stopped at 260 and had no second term). Lots may lie up to 28 cells from the center (18 before).
+- The favored town's room is multiplied by `1 + max(0, year - 1980) / 70`, so it keeps growing.
+  It reaches about 100,000 by 2026 and about 175,000 by 2100 on the default seed, and absorbs
+  small towns inside its reach by the existing rule.
+- Both are off under `classic`. Lots are not hashed; the determinism snapshot is unchanged.
+
+How a city looks (old town kept at the heart, blocks and towers around it from 1900 on) is the
+renderer's reading of the same lots: see `src/render/towns/layout.ts`.
