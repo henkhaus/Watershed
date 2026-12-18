@@ -513,7 +513,28 @@ export function placeLots(W: World): void {
     const R = Math.sqrt(nb),
       big = !s.ruin && s.type === 'town' && s.pop > 3000;
     let placed = 0;
-    for (const o of OFF) {
+    // Buildings gather on the gentlest ground near the center, so a place on a mountainside
+    // nestles into its bench or hollow and is not strung up the slope. On flat land the order
+    // is the plain spiral. The prototype used the spiral everywhere.
+    let order: readonly [number, number, number][] = OFF;
+    if (!W.classic) {
+      const reach = Math.min(18, R * 1.5 + 3),
+        scored: [number, [number, number, number]][] = [];
+      for (const o of OFF) {
+        if (o[2] > reach) break;
+        const i = s.i + o[0],
+          j = s.j + o[1];
+        if (i < 1 || j < 1 || i >= N - 1 || j >= N - 1) continue;
+        // Ground well above or below the center counts against a cell too: a ridge crest is
+        // level along its top, and would otherwise draw a row of houses up it.
+        const k = j * N + i,
+          dh = H[k] - H[s.k];
+        scored.push([o[2] + slope(W, k) * 5 + (dh > 0 ? dh * 2.2 : -dh * 1.2), o]);
+      }
+      scored.sort((a, b) => a[0] - b[0]);
+      order = scored.map((p) => p[1]);
+    }
+    for (const o of order) {
       if (placed >= nb || nw >= MAX_BUILDINGS) break;
       const i = s.i + o[0],
         j = s.j + o[1];

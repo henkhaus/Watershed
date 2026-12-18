@@ -262,14 +262,16 @@ export class Renderer implements WorldView {
       this.fields.updateTerrain(W, 0, 0, N - 1, N - 1);
       this.water.update(W);
     }
+    // Routes first: they say which road cells run through tunnels, and the ground leaves its
+    // road tint off there.
+    if (terrain || rev.routes !== seen.routes) this.networks.updateRoutes(W);
     if (terrain || overlay) {
-      this.fields.updateOverlay(W);
+      this.fields.updateOverlay(W, this.networks.tunnelCells);
       this.trees.update(W, terrain);
       this.grass.invalidate();
     }
     this.world = W;
     this.now = now;
-    if (terrain || rev.routes !== seen.routes) this.networks.updateRoutes(W);
     if (terrain || rev.lots !== seen.lots) {
       this.towns.update(W);
       this.networks.updateLifts(W);

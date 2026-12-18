@@ -64,9 +64,10 @@ export class Sim {
   readonly seed: number;
   readonly log: LoggedCommand[] = [];
 
-  constructor(seed: number) {
+  constructor(seed: number, opts: { classic?: boolean } = {}) {
     this.seed = seed;
     const W = (this.world = createWorld());
+    W.classic = !!opts.classic;
     generate(W, seed);
     resetHistory(W);
     fullUpdate(W);

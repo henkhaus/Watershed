@@ -168,3 +168,17 @@ Not in the prototype. Two more logged commands, used from the same name card:
 
 Feed lines: "X settles for a quieter life", "X is free to grow again", "X is left to the fields",
 "The ruins of X are cleared away". History with no such command is unchanged.
+
+## Intentional changes after M5: where buildings stand
+
+The prototype laid building lots in a plain spiral around a settlement's center. Lots now go to
+the best nearby cells by a score: distance from the center, plus five times the slope, plus the
+height above the center (times 2.2) or below it (times 1.2). On flat land this is nearly the
+spiral. On a mountainside the place gathers on its bench or hollow and stays off ridge crests.
+Lots are not part of the determinism hash, and settlement and route history are unchanged.
+`new Sim(seed, { classic: true })` keeps the prototype's spiral; the parity tests use it.
+
+Switchbacks and tunnels are drawn by the renderer from the same sim routes (see
+`src/render/networks/graph.ts`): road stretches steeper than 0.55 a cell are laid out as hairpins,
+and a route that climbs at least 1.1 over a hump within 8 cells, to come back to much the same
+level, is drawn as a tunnel with a portal at each end.
