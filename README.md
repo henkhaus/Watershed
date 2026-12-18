@@ -32,7 +32,7 @@ npm run format     # Prettier
 `npm run shots` needs a Chromium for Playwright. Run `npx playwright install chromium` once, or set
 `PW_CHROMIUM_PATH` to one you already have.
 
-Add `?seed=1234` to the address to open a particular world. Press the backtick key for the frame-time readout, which also shows draw calls and triangles. The quality menu has High, Medium, Low and Retro, the prototype's pixel look. Press M for map mode (north up, straight down, the whole land; M again goes back) and F for cinematic mode (full screen with the controls put away; F or Esc comes back). Click a town name to favor it.
+Add `?seed=1234` to the address to open a particular world. Press the backtick key for the frame-time readout, which also shows draw calls and triangles. The quality menu has High, Medium, Low and Retro, the prototype's pixel look. Press M for map mode (north up, straight down, the whole land; M again goes back) and F for cinematic mode (full screen with the controls put away; F or Esc comes back). Click a place name for its card (view, favor, hold back, remove). Double-click a name to glide to a view of it.
 
 Other address options: `?quality=high|medium|low|retro`, `?webgpu=1` to use the WebGPU backend, `?post=0` to draw without the lens, bloom and grade, `?view=debug` for the M0 debug view.
 

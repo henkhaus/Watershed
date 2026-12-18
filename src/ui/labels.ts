@@ -38,6 +38,8 @@ export class Labels {
   private readonly els = new Map<Settlement, HTMLDivElement>();
   /** Called when a name is clicked, with the settlement and the click position. */
   onPick: (s: Settlement, x: number, y: number) => void = () => {};
+  /** Called when a name is double-clicked. */
+  onView: (s: Settlement) => void = () => {};
   constructor(
     private readonly root: HTMLElement,
     canvas: HTMLElement,
@@ -46,6 +48,13 @@ export class Labels {
       for (const [s, el] of this.els)
         if (el === e.target) {
           this.onPick(s, e.clientX, e.clientY);
+          return;
+        }
+    });
+    root.addEventListener('dblclick', (e) => {
+      for (const [s, el] of this.els)
+        if (el === e.target) {
+          this.onView(s);
           return;
         }
     });

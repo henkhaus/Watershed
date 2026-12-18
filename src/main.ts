@@ -421,6 +421,34 @@ labels.onPick = (s, x, y) => {
   // Above the name where there is room, so the card does not sit on the town itself.
   el.style.top = (y - h - 22 >= 8 ? y - h - 22 : Math.min(innerHeight - h - 8, y + 14)) + 'px';
 };
+/** Glide to a pleasing low view of a place: from its clearest side, framed to its size. */
+function viewTown(s: Settlement): void {
+  const x = s.i - HALF,
+    z = s.j - HALF,
+    el = 0.36;
+  rig.flyTo(x, z, debug.clearAz(x, z, el), el, Math.min(60, 20 + Math.sqrt(s.nbDrawn) * 1.6));
+  closeCard();
+}
+labels.onView = viewTown;
+$('tview').onclick = () => {
+  if (picked) viewTown(picked);
+};
+// A double-click on the land does the same for the nearest place, when the brush is at rest.
+canvas.addEventListener('dblclick', (e) => {
+  if (tool !== 'look' && !cine) return;
+  const hit = rig.pick(e.clientX, e.clientY);
+  if (!hit) return;
+  let best: Settlement | null = null,
+    bd = 6;
+  for (const s of sim.world.setts) {
+    const d = Math.hypot(s.i - HALF - hit.x, s.j - HALF - hit.z);
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  if (best) viewTown(best);
+});
 $('tclose').onclick = closeCard;
 $('favor').onclick = () => {
   if (!picked) return;

@@ -26,6 +26,8 @@ export class CameraRig {
   map = false;
   private fov = FOV;
   private before: { x: number; z: number; az: number; el: number; viewH: number } | null = null;
+  /** A glide in progress toward a place and zoom, or null. Any pan or zoom by hand ends it. */
+  private fly: { x: number; z: number; viewH: number } | null = null;
   /** Distance from camera to target, set by place(). */
   dist = 0;
   private readonly dir = new Vector3();
@@ -42,6 +44,16 @@ export class CameraRig {
 
   static clampZoom(v: number): number {
     return Math.max(MIN_VIEW, Math.min(380, v));
+  }
+
+  /** Glide to a view of a point: turn, tilt, move and zoom together. */
+  flyTo(x: number, z: number, az: number, el: number, viewH: number): void {
+    this.map = false;
+    this.fly = { x, z, viewH: CameraRig.clampZoom(viewH) };
+    // Turn the short way round.
+    const TAU = 2 * Math.PI;
+    this.azT = this.az + ((((az - this.az) % TAU) + TAU + Math.PI) % TAU) - Math.PI;
+    this.elT = el;
   }
 
   /** Enter map mode, or leave it and go back to the view from before. */
@@ -67,6 +79,7 @@ export class CameraRig {
 
   /** Turning or tilting by hand leaves map mode where it stands. */
   private leaveMap(): void {
+    this.fly = null;
     if (!this.map) return;
     this.map = false;
     this.viewH = CameraRig.clampZoom(this.viewH);
@@ -114,6 +127,7 @@ export class CameraRig {
 
   /** Zoom by factor f, keeping the ground under the cursor in place. */
   zoomAt(f: number, cx: number, cy: number): void {
+    this.fly = null;
     const a = this.ground(cx, cy);
     this.viewH = this.map
       ? Math.max(MIN_VIEW, Math.min(900, this.viewH * f))
@@ -128,6 +142,7 @@ export class CameraRig {
   }
 
   pan(dx: number, dy: number): void {
+    this.fly = null;
     const s = this.viewH / this.canvas.clientHeight;
     const az = this.az;
     const rx = Math.cos(az),
@@ -145,6 +160,18 @@ export class CameraRig {
     this.az += (this.azT - this.az) * Math.min(1, dt * 7);
     this.el += (this.elT - this.el) * Math.min(1, dt * 7);
     this.fov += ((this.map ? MAP_FOV : FOV) - this.fov) * Math.min(1, dt * 7);
+    const f = this.fly;
+    if (f) {
+      const k = Math.min(1, dt * 4);
+      this.tgt.x += (f.x - this.tgt.x) * k;
+      this.tgt.z += (f.z - this.tgt.z) * k;
+      this.viewH *= Math.pow(f.viewH / this.viewH, k);
+      if (
+        Math.hypot(f.x - this.tgt.x, f.z - this.tgt.z) < 0.02 &&
+        Math.abs(f.viewH - this.viewH) < 0.05
+      )
+        this.fly = null;
+    }
     const gh = hAt(this.world(), this.tgt.x, this.tgt.z);
     this.tgt.y += ((gh === null ? 0 : Math.max(gh, 0)) - this.tgt.y) * Math.min(1, dt * 4);
   }
@@ -157,6 +184,7 @@ export class CameraRig {
     const gh = hAt(this.world(), this.tgt.x, this.tgt.z);
     this.tgt.y = gh === null ? 0 : Math.max(gh, 0);
     this.map = false;
+    this.fly = null;
     this.fov = FOV;
     this.az = this.azT = az;
     this.el = this.elT = el;

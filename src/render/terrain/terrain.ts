@@ -27,9 +27,11 @@ const {
   float,
   floor,
   fract,
+  dot,
   ivec2,
   length,
   max,
+  min,
   mix,
   modelWorldMatrix,
   normalize,
@@ -256,18 +258,46 @@ export class Terrain {
 
     // A damp, darker bed under the river ribbons. Farms, lots and roads are tints until M4.
     c = mix(c, color('#5f7f78'), sst(0.2, 0.6, ov.a).mul(0.55));
-    const cell = ivec2(clamp(floor(vG.add(0.5)), 0, N - 1));
-    const farmType = textureLoad(overlay, cell).g.mul(3).add(0.5).floor();
-    const plot = fract(float(cell.x.add(cell.y)).mul(0.5)).mul(2); // checker 0 or 1
-    const farmCol = mix(
-      mix(color('#e3cb74'), color('#97c257'), step(1.5, farmType)),
-      color('#b38f5c'),
-      step(2.5, farmType),
-    ).mul(mix(float(1), float(0.9), plot));
-    // Soften plot edges a little so fields read as tended, not tiled.
-    const edge = vG.add(0.5).fract().sub(0.5).abs();
-    const inPlot = sst(0.5, 0.42, max(edge.x, edge.y));
-    c = mix(c, farmCol, step(0.5, farmType).mul(inPlot.mul(0.25).add(0.75)));
+    // Farmland: the sim says where the land is farmed; the plots themselves are drawn here as
+    // irregular fields of mixed size, bounded by hedges, the way old farmland looks from above.
+    // A slow warp bends the pattern so no two districts share a grain.
+    const fw = texture(detail, vG.div(47)).rb.sub(0.5).mul(5.5);
+    const fw2 = texture(detail, vG.div(11)).ba.sub(0.5).mul(1.1);
+    const fq = vG.add(fw).add(fw2);
+    // Fields are longer than they are wide, and a little askew.
+    const fp = vec2(fq.x.mul(0.4).add(fq.y.mul(0.13)), fq.y.mul(0.62).sub(fq.x.mul(0.11)));
+    const fi = floor(fp),
+      ff = fp.sub(fi);
+    const hash2 = (q: Node): Node =>
+      fract(sin(vec2(dot(q, vec2(127.1, 311.7)), dot(q, vec2(269.5, 183.3)))).mul(43758.5453));
+    let f1: Node = float(9),
+      f2: Node = float(9),
+      fid: Node = vec2(0, 0);
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const o = vec2(dx, dy),
+          hh = hash2(fi.add(o)),
+          d = length(o.add(hh.mul(0.85)).sub(ff));
+        fid = mix(fid, hh, step(d, f1));
+        f2 = min(f2, max(d, f1));
+        f1 = min(f1, d);
+      }
+    const crop = fract(fid.x.mul(7.31).add(fid.y.mul(3.17)));
+    // Mostly greens, as in hedged pasture country, with some grain and a few plowed fields.
+    let farmCol: Node = color('#d9cd82'); // ripe grain
+    farmCol = mix(farmCol, color('#8fc053'), step(0.2, crop)); // pasture
+    farmCol = mix(farmCol, color('#a8835b'), step(0.5, crop)); // plowed
+    farmCol = mix(farmCol, color('#b4d070'), step(0.61, crop)); // young crop
+    farmCol = mix(farmCol, color('#6fa348'), step(0.82, crop)); // clover
+    // Each field has its own shade and faint rows along its own heading.
+    const ang = fid.y.mul(6.283);
+    const rows = sin(dot(vG, vec2(sin(ang), sin(ang.add(1.5708)))).mul(11)).mul(0.035);
+    farmCol = farmCol.mul(fid.x.mul(0.16).add(0.9).add(rows.mul(detailOn)));
+    const hedge = float(1).sub(sst(0.035, 0.1, f2.sub(f1)));
+    farmCol = mix(farmCol, color('#4f6b38'), hedge.mul(0.75));
+    // The edge of the farmed land wanders with the same warp, so it is not cut on the grid.
+    const farmed = sst(0.11, 0.2, texture(overlay, vG.add(0.5).add(fw2.mul(0.9)).div(N)).g);
+    c = mix(c, farmCol, farmed.mul(0.95));
     c = mix(c, color('#b9b096'), sst(0.3, 0.7, ov.b).mul(0.8));
     c = mix(
       c,

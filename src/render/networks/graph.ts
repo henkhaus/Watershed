@@ -87,13 +87,67 @@ export function routeNetwork(W: World): { nodes: Node[]; edges: Edge[] } {
       nodes[n].x = moved[n - first][0];
       nodes[n].z = moved[n - first][1];
     }
-    // Rails run a little to one side so they do not sit on top of a road in the same cell.
-    if (rail)
-      for (let n = first; n < nodes.length; n++)
-        if (W.ROAD[nodes[n].k]) {
-          nodes[n].x += 0.2;
-          nodes[n].z += 0.2;
+    // Where a railway shares cells with a road it runs beside it, a fixed step to one side of
+    // its own heading. The side is carried along the line from node to node, so the track
+    // does not swap sides at a bend, and it eases in and out where the shared stretch ends.
+    if (rail) {
+      const count = nodes.length - first,
+        tx = new Float32Array(count),
+        tz = new Float32Array(count),
+        seen = new Uint8Array(count);
+      for (let s0 = 0; s0 < count; s0++) {
+        if (seen[s0]) continue;
+        seen[s0] = 1;
+        const stack: [number, number, number][] = [[s0, 0, 0]];
+        while (stack.length) {
+          const [n, px, pz] = stack.pop() as [number, number, number];
+          const l = links[n],
+            p = nodes[first + n];
+          let dx = 0,
+            dz = 0;
+          if (l.length === 2) {
+            dx = nodes[l[1]].x - nodes[l[0]].x;
+            dz = nodes[l[1]].z - nodes[l[0]].z;
+          } else if (l.length === 1) {
+            dx = nodes[l[0]].x - p.x;
+            dz = nodes[l[0]].z - p.z;
+          }
+          const len = Math.hypot(dx, dz);
+          if (len < 1e-6) {
+            dx = px;
+            dz = pz;
+          } else {
+            dx /= len;
+            dz /= len;
+            if (dx * px + dz * pz < 0) {
+              dx = -dx;
+              dz = -dz;
+            }
+          }
+          tx[n] = dx;
+          tz[n] = dz;
+          for (const m2 of l) {
+            const q = m2 - first;
+            if (seen[q]) continue;
+            seen[q] = 1;
+            stack.push([q, dx, dz]);
+          }
         }
+      }
+      const SIDE = 0.4;
+      const shift: [number, number][] = [];
+      for (let n = 0; n < count; n++) {
+        const l = links[n];
+        let w = W.ROAD[nodes[first + n].k] ? 1 : 0;
+        for (const m2 of l) w += W.ROAD[nodes[m2].k] ? 1 : 0;
+        w /= l.length + 1;
+        shift.push([-tz[n] * SIDE * w, tx[n] * SIDE * w]);
+      }
+      for (let n = 0; n < count; n++) {
+        nodes[first + n].x += shift[n][0];
+        nodes[first + n].z += shift[n][1];
+      }
+    }
   };
   build(W.edges, false);
   build(W.rails, true);

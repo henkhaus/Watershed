@@ -168,3 +168,6 @@ body.cine :is(#panel, #clock, #nav, #readout, #perf, #feed, #toast, #hint, #labe
 .lbl[data-h='1'] { opacity: 0.62; font-style: italic; }
 #town .row { margin-top: 6px; }
 #town .row button { min-height: 34px; font-size: 14px; }
+#town #tview { width: 100%; margin-top: 10px; min-height: 34px; }
+#town #favor { margin-top: 6px; }
+.lbl { user-select: none; -webkit-user-select: none; }
