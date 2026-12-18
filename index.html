@@ -12,7 +12,7 @@
       <header>
         <div>
           <h1>Watershed</h1>
-          <div class="sub" id="subtitle">M5 lens and light</div>
+          <div class="sub" id="subtitle">M6 nudges and time</div>
         </div>
         <button id="fold" aria-label="Fold panel">–</button>
       </header>
@@ -24,6 +24,14 @@
           <label>Strength <span id="strv">5</span><input type="range" id="str" min="1" max="10" value="5" /></label>
         </div>
         <div class="row"><button id="undo">Undo</button><button id="erode">Weather</button></div>
+        <h2>Nudge history</h2>
+        <div class="nudges" id="nudges">
+          <button data-n="abbey" title="Raise an abbey on open ground. Towns near it gain room.">Abbey</button>
+          <button data-n="mine" title="Open a mine on open ground, in any age.">Mine</button>
+          <button data-n="harbor" title="Give a town on the water harbor works. It can hold half as many people again.">Harbor</button>
+          <button data-n="rail" title="Lay a railway from the nearest place, ahead of its time.">Rail</button>
+          <button data-n="bridge" title="Bridge a river, a lake or a narrow strait.">Bridge</button>
+        </div>
         <h2>Climate</h2>
         <div class="pair">
           <label>Wind <span id="windv">West</span><input type="range" id="wind" min="0" max="359" value="270" aria-label="Wind from" /></label>
@@ -79,6 +87,11 @@
         ><button data-s="16">16×</button>
       </span>
       <button id="restart" title="Clear all settlements and start history again">Restart</button>
+      <div id="time">
+        <input type="range" id="when" min="800" max="800" value="800" aria-label="Go back in time" title="Drag back to return to an earlier year. The history you leave is kept." />
+        <span id="whenv"></span>
+        <select id="branches" aria-label="Histories" title="Histories of this world" hidden></select>
+      </div>
     </div>
     <div id="town" hidden role="dialog" aria-label="Settlement">
       <header><b id="tname"></b><button class="x" id="tclose" aria-label="Close">×</button></header>

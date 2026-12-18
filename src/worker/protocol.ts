@@ -1,4 +1,4 @@
-import type { Command, Settlement, SimEvent } from '../sim';
+import type { Command, LoggedCommand, Settlement, SimEvent } from '../sim';
 
 /** The terrain-derived fields the main thread reads. Sent whole after each recompute. */
 export const TERRAIN_FIELDS = [
@@ -55,14 +55,31 @@ export interface Diff {
   events?: { from: number; items: SimEvent[] };
 }
 
+/** A whole world as data: the seed and everything done to it, up to a tick. */
+export interface Save {
+  seed: number;
+  log: LoggedCommand[];
+  tick: number;
+  /** The year at that tick, for showing in lists. */
+  year: number;
+}
+
 export type ToWorker =
   | { type: 'load'; seed: number; climate?: Climate }
   | { type: 'cmd'; seq: number; cmd: Command }
   | { type: 'speed'; tps: number }
+  /** Ask for the world as a save, answered with this id. */
+  | { type: 'save'; id: number }
+  /** Replace the world with a saved one. */
+  | { type: 'restore'; save: Save }
+  /** Replace the world with itself at an earlier year of its current history. */
+  | { type: 'rewind'; year: number }
   /** Stepped clock: run to a year or for a number of ticks, then answer with this id. */
   | { type: 'run'; id: number; untilYear?: number; ticks?: number };
 
-export interface FromWorker {
+export type FromWorker = DiffMessage | { type: 'save'; id: number; save: Save };
+
+export interface DiffMessage {
   type: 'diff';
   /** Set when this answers a `run` request. */
   id?: number;

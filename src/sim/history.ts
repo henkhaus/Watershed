@@ -21,6 +21,8 @@ const FAVOR_ROOM = 9;
 /** Even on a poor site, a favored town has room for this many once industry is in full swing. */
 const FAVOR_FLOOR = 50000;
 const FAVOR_PACE = 0.11;
+/** Towns within this many cells of an abbey have a quarter more room. */
+const ABBEY_REACH = 14;
 /** A held place has this share of its usual room. */
 const HELD_ROOM = 0.25;
 
@@ -31,6 +33,7 @@ export function resetHistory(W: World): void {
   W.RAILC.fill(0);
   W.FARM.fill(0);
   W.BUILT.fill(0);
+  W.BRIDGE.fill(0);
   W.edges.clear();
   W.rails.clear();
   W.pendingPass.length = 0;
@@ -70,11 +73,16 @@ export function tick(W: World): void {
   if (W.favored && !fav) W.favored = 0;
 
   // Growth.
+  const abbeys = live.filter((s) => s.type === 'abbey');
   for (const s of live) {
     let eff: number;
     if (s.type === 'town') {
       eff = s.cap * (1 + 3 * u * sstep(300, 1500, s.pop));
-      if (s === fav) eff = Math.max(eff * FAVOR_ROOM, FAVOR_FLOOR * (0.1 + 0.9 * u));
+      // Its room keeps rising after 1980, so it goes on growing where others level off.
+      if (s === fav)
+        eff =
+          Math.max(eff * FAVOR_ROOM, FAVOR_FLOOR * (0.1 + 0.9 * u)) *
+          (1 + Math.max(0, year - 1980) / 70);
       else if (s.tier === 0 && year > 1850) eff *= 0.7;
       let pull = 0;
       if (u2 > 0 && s !== fav)
@@ -86,9 +94,12 @@ export function tick(W: World): void {
       eff *= Math.max(0.06, 1 - pull * u2);
     } else eff = s.cap * (s.type === 'mine' && year >= 1960 ? 0.1 : 1);
     if (s.held) eff *= HELD_ROOM;
+    // An abbey draws pilgrims and trade to the towns around it.
+    if (s.type === 'town' && abbeys.some((a) => Math.hypot(a.i - s.i, a.j - s.j) < ABBEY_REACH))
+      eff *= 1.25;
     const g = (s === fav ? FAVOR_PACE : 0.07) * s.pop * (1 - s.pop / eff);
     s.pop = Math.max(5, s.pop + Math.max(g, -0.08 * s.pop) + (g > 0 ? 0.4 : 0));
-    const t = targetNB(s.pop);
+    const t = targetNB(s.pop, W.classic);
     if (Math.abs(t - s.nbDrawn) >= Math.max(1, s.nbDrawn * 0.12)) W.lotsDirty = true;
     if (s.type === 'town' && farms(W, s)) W.lotsDirty = true;
     const tr = tierOf(s.pop);

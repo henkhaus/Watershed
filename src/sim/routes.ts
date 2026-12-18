@@ -37,7 +37,8 @@ export function route(W: World, a: number, b: number, kind: RouteKind): boolean 
       const n = j * N + i;
       if (CLO[n]) continue;
       const K = KIND[n];
-      if (K === 1 || (K === 2 && H[n] < WL[n])) continue;
+      // Open water is closed to routes, except where a bridge was placed.
+      if ((K === 1 || (K === 2 && H[n] < WL[n])) && !W.BRIDGE[n]) continue;
       let cst = nb[2] * (1 + slope(W, n) * sk + Math.max(0, H[n] - 14) * (rail ? 0.6 : 0.3));
       if (rail && !W.classic) {
         // A train cannot climb what a cart can. Steps steeper than the limit are closed to
