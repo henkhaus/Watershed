@@ -421,12 +421,27 @@ labels.onPick = (s, x, y) => {
   // Above the name where there is room, so the card does not sit on the town itself.
   el.style.top = (y - h - 22 >= 8 ? y - h - 22 : Math.min(innerHeight - h - 8, y + 14)) + 'px';
 };
-/** Glide to a pleasing low view of a place: from its clearest side, framed to its size. */
+/** Glide to a pleasing low view of a place, facing the middle of the land, framed to its size. */
 function viewTown(s: Settlement): void {
   const x = s.i - HALF,
     z = s.j - HALF,
     el = 0.36;
-  rig.flyTo(x, z, debug.clearAz(x, z, el), el, Math.min(60, 20 + Math.sqrt(s.nbDrawn) * 1.6));
+  // Look inward: stand on the far side of the place from the middle of the land, so the
+  // island fills the background. A place at the very middle takes its clearest side.
+  const W = sim.world;
+  let cx = 0,
+    cz = 0,
+    cn = 0;
+  for (let k = 0; k < NN; k++)
+    if (W.H[k] > 0) {
+      cx += k % N;
+      cz += (k / N) | 0;
+      cn++;
+    }
+  const dx = cn ? s.i - cx / cn : 0,
+    dz = cn ? s.j - cz / cn : 0;
+  const az = Math.hypot(dx, dz) > 6 ? Math.atan2(dx, dz) : debug.clearAz(x, z, el);
+  rig.flyTo(x, z, az, el, Math.min(60, 20 + Math.sqrt(s.nbDrawn) * 1.6));
   closeCard();
 }
 labels.onView = viewTown;
