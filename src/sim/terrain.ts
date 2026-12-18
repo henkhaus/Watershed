@@ -20,7 +20,8 @@ export function generate(W: World, s: number): void {
       if (e > 0) {
         const m = sstep(0.36, 0.58, fbm(x * 1.6 + 3, z * 1.6, 3, s + 7));
         h +=
-          ranges(x, z, s) * m * RANGE_HEIGHT * sstep(0, 0.25, e) + fbm(x * 9, z * 9, 3, s + 20) * 2;
+          ranges(x, z, s) * m * RANGE_HEIGHT * sstep(0, 0.25, e) +
+          fbm(x * 9, z * 9, 2, s + 20) * 1.3;
       }
       const edge = Math.min(i, j, N - 1 - i, N - 1 - j);
       if (edge < 14) h = Math.min(h, -8 + (h + 8) * sstep(0, 14, edge));
@@ -30,6 +31,8 @@ export function generate(W: World, s: number): void {
   droplets(W, 30000, new Rng(s * 7 + 3));
   // Rain cuts gullies with walls steeper than rock holds. Let those slump a little too.
   settle(H, TALUS * 1.25, 12);
+  // Last, wear the land a little so flanks read as slopes with ridges, not as a field of bumps.
+  soften(H, 0.35, 2);
 }
 
 /** Height of the tallest ranges above their base, in vertical units (110 m each). */
@@ -50,17 +53,37 @@ function ranges(x: number, z: number, s: number): number {
     f = 1,
     n = 0,
     w = 1;
-  for (let i = 0; i < 4; i++) {
+  // Three layers: a fourth, at about ten cells a ridge, covered the flanks in small knobs.
+  for (let i = 0; i < 3; i++) {
     const r = 1 - Math.abs(vnoise(wx * f, wz * f, s + 13 + i * 31) * 2 - 1),
       v = r * r;
     t += a * v * w;
     n += a;
     // The next, finer layer only shows where this one is high.
     w = Math.min(1, v * 1.5);
-    a *= 0.45;
+    a *= 0.4;
     f *= 2.07;
   }
   return Math.pow(t / n, 1.3);
+}
+
+/** Blend each hill cell part of the way toward the mean of its 3 x 3 neighborhood. */
+function soften(H: Float32Array, amount: number, rounds: number): void {
+  const next = new Float32Array(NN);
+  for (let r = 0; r < rounds; r++) {
+    next.set(H);
+    for (let j = 1; j < N - 1; j++)
+      for (let i = 1; i < N - 1; i++) {
+        const k = j * N + i;
+        // Only the hills: the shore and the lowlands keep their shape.
+        const hill = sstep(1.5, 5, H[k]);
+        if (hill <= 0) continue;
+        let sum = 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) sum += H[k + dj * N + di];
+        next[k] = H[k] + (sum / 9 - H[k]) * amount * hill;
+      }
+    H.set(next);
+  }
 }
 
 // The eight neighbors and their distances.

@@ -182,3 +182,17 @@ Switchbacks and tunnels are drawn by the renderer from the same sim routes (see
 `src/render/networks/graph.ts`): road stretches steeper than 0.55 a cell are laid out as hairpins,
 and a route that climbs at least 1.1 over a hump within 8 cells, to come back to much the same
 level, is drawn as a tunnel with a portal at each end.
+
+## Intentional changes after M5: railway grades and smoother flanks
+
+- Railways have a grade limit. A rail step steeper than 0.6 in height per cell is closed, and
+  grade adds `40 * grade^2` per cell to a rail step's cost, so lines keep to valleys and coasts.
+  A town that can only be reached up a mountainside gets no railway. Roads are unchanged. Off
+  under `classic`.
+- Generated ranges use three ridge layers (gain 0.4) where they used four (gain 0.45), the fine
+  detail term is two octaves at 1.3 where it was three at 2, and a last pass blends hill cells
+  35 percent toward their 3 x 3 mean, twice, fading out below a height of 5 and off below 1.5.
+  The count of small knobs on land fell by about a third to a half across five seeds; peaks and
+  coastlines are as before.
+
+The determinism snapshot was updated for both.

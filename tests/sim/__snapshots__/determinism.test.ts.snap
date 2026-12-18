@@ -2,10 +2,10 @@
 
 exports[`determinism > matches the stored snapshot for seed 20261204 at year 2026 1`] = `
 {
-  "events": "32b834b0",
-  "height": "161dbc7c",
-  "routes": "aee12d79",
-  "settlements": "50c047e9",
+  "events": "92ab9ade",
+  "height": "8726e3de",
+  "routes": "d4300e78",
+  "settlements": "ecf1f18d",
   "year": 2026,
 }
 `;
