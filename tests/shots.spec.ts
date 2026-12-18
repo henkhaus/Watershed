@@ -281,6 +281,9 @@ test('fixed scenes', async ({ page }) => {
     });
     expect(fits).toBe(true);
     await page.screenshot({ path: 'screens/ui-panel.png' });
+    await page.locator('#feedfold').click();
+    await page.screenshot({ path: 'screens/ui-feed-folded.png' });
+    await page.locator('#feedfold').click();
     await page.keyboard.press('m');
     await page.evaluate(() => {
       const w = window.__watershed;

@@ -86,7 +86,12 @@
       <p id="tnote"></p>
       <button id="favor"></button>
     </div>
-    <div id="feed" aria-live="polite"></div>
+    <aside id="feed">
+      <button id="feedfold" aria-expanded="true" title="Show or hide the story">
+        <span class="live"></span>Story<span id="feedlast"></span><span class="chev">–</span>
+      </button>
+      <div id="feedlist" aria-live="polite"></div>
+    </aside>
     <div id="readout"></div>
     <div id="perf" hidden></div>
     <div id="cinenote">Press F or Esc to bring the controls back</div>

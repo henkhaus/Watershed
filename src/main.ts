@@ -78,7 +78,12 @@ function toast(m: string, ms?: number): void {
   if (ms) toastTimer = window.setTimeout(() => ($('toast').textContent = ''), ms);
 }
 let shownYear = -1,
-  shownEvents = -1;
+  shownEvents = -1,
+  feedStick = true;
+$('feedlist').addEventListener('scroll', () => {
+  const l = $('feedlist');
+  feedStick = l.scrollHeight - l.scrollTop - l.clientHeight < 24;
+});
 function clockUI(): void {
   const W = sim.world;
   if (W.year !== shownYear) {
@@ -97,18 +102,23 @@ function clockUI(): void {
   }
   if (W.events.length !== shownEvents) {
     shownEvents = W.events.length;
-    const last = W.events.slice(-4).reverse();
-    $('feed').replaceChildren(
-      ...last.map((e, i) => {
+    // A running column, newest at the bottom, like a live chat. It stays at the bottom unless
+    // the reader has scrolled up to look back.
+    const list = $('feedlist');
+    list.replaceChildren(
+      ...W.events.slice(-80).map((e) => {
         const d = document.createElement('div'),
           yr = document.createElement('span');
         yr.className = 'yr';
         yr.textContent = String(e.year);
         d.append(yr, e.text);
-        d.style.opacity = String(1 - i * 0.22);
         return d;
       }),
     );
+    const last = W.events.at(-1);
+    $('feedlast').textContent = last ? last.text : '';
+    $('feed').classList.toggle('empty', !last);
+    if (feedStick) list.scrollTop = list.scrollHeight;
   }
 }
 function setSpeed(v: number): void {
@@ -311,6 +321,17 @@ $('daybtn').onclick = () => {
   $('daybtn').classList.toggle('on', dayRun);
   $('daybtn').textContent = dayRun ? 'Day passing' : 'Sky paused';
 };
+
+// ---------- story feed ----------
+function foldFeed(f: boolean): void {
+  $('feed').classList.toggle('folded', f);
+  $('feedfold').setAttribute('aria-expanded', String(!f));
+  $('feedfold').querySelector('.chev')!.textContent = f ? '+' : '–';
+  localStorage.setItem('watershed.feed', f ? 'folded' : 'open');
+  if (!f) $('feedlist').scrollTop = $('feedlist').scrollHeight;
+}
+$('feedfold').onclick = () => foldFeed(!$('feed').classList.contains('folded'));
+foldFeed(localStorage.getItem('watershed.feed') === 'folded');
 
 // ---------- cinematic mode ----------
 // Full screen with the interface put away. The camera still moves; the brush rests.
