@@ -164,3 +164,7 @@ body.cine :is(#panel, #clock, #nav, #readout, #perf, #feed, #toast, #hint, #labe
 #panel .row { margin-top: 6px; }
 #panel #fold { min-height: 28px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+/* A held town's name is quieter. */
+.lbl[data-h='1'] { opacity: 0.62; font-style: italic; }
+#town .row { margin-top: 6px; }
+#town .row button { min-height: 34px; font-size: 14px; }

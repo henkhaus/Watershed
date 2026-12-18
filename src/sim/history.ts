@@ -21,6 +21,8 @@ const FAVOR_ROOM = 9;
 /** Even on a poor site, a favored town has room for this many once industry is in full swing. */
 const FAVOR_FLOOR = 50000;
 const FAVOR_PACE = 0.11;
+/** A held place has this share of its usual room. */
+const HELD_ROOM = 0.25;
 
 /** Clear all settlements and routes and start again at year 800. */
 export function resetHistory(W: World): void {
@@ -83,6 +85,7 @@ export function tick(W: World): void {
         }
       eff *= Math.max(0.06, 1 - pull * u2);
     } else eff = s.cap * (s.type === 'mine' && year >= 1960 ? 0.1 : 1);
+    if (s.held) eff *= HELD_ROOM;
     const g = (s === fav ? FAVOR_PACE : 0.07) * s.pop * (1 - s.pop / eff);
     s.pop = Math.max(5, s.pop + Math.max(g, -0.08 * s.pop) + (g > 0 ? 0.4 : 0));
     const t = targetNB(s.pop);
@@ -135,7 +138,8 @@ export function tick(W: World): void {
       }
       continue;
     }
-    if (s.pop < (year > 1850 ? 60 : 35) && year > 1700) {
+    // A held town stays small but does not empty out.
+    if (!s.held && s.pop < (year > 1850 ? 60 : 35) && year > 1700) {
       removeSett(W, s);
       log(
         W,

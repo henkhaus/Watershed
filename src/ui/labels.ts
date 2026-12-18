@@ -138,6 +138,8 @@ export class Labels {
       if (el.dataset.k !== s.type) el.dataset.k = s.type;
       const f = s.id === W.favored ? '1' : '0';
       if (el.dataset.f !== f) el.dataset.f = f;
+      const hd = s.held ? '1' : '0';
+      if (el.dataset.h !== hd) el.dataset.h = hd;
       el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
     }
   }

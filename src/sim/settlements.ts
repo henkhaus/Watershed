@@ -167,6 +167,7 @@ function blank(W: World, k: number, type: SettlementType): Settlement {
     nbDrawn: 0,
     rf: 0,
     gone: false,
+    held: false,
   };
 }
 
@@ -184,10 +185,30 @@ export function favor(W: World, id: number): void {
   }
   const s = W.setts.find((x) => x.id === id);
   if (!s || s.ruin || s.type !== 'town' || s.id === W.favored) return;
+  s.held = false;
   W.favored = s.id;
   W.favorSince = W.tickCount;
   W.favorLinks = 0;
   log(W, `The region begins to look to ${s.name}`);
+}
+
+/** Hold a place back so it stays small, or let it grow again. Any number can be held. */
+export function hold(W: World, id: number, on: boolean): void {
+  const s = W.setts.find((x) => x.id === id);
+  if (!s || s.ruin || s.held === on) return;
+  s.held = on;
+  if (on && W.favored === s.id) W.favored = 0;
+  log(W, on ? `${s.name} settles for a quieter life` : `${s.name} is free to grow again`);
+}
+
+/** Remove a place altogether: its people leave, or its ruins are cleared. */
+export function abandon(W: World, id: number): void {
+  const s = W.setts.find((x) => x.id === id);
+  if (!s) return;
+  if (W.favored === s.id) W.favored = 0;
+  log(W, s.ruin ? `The ruins of ${s.name} are cleared away` : `${s.name} is left to the fields`);
+  removeSett(W, s);
+  placeLots(W);
 }
 
 /** Give the favored town a road to its next nearest neighbor, up to three in all. */

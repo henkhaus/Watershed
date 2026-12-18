@@ -60,6 +60,8 @@ export interface Settlement {
   /** Farm radius reached so far. */
   rf: number;
   gone: boolean;
+  /** Held back by the player: it stays a small place. */
+  held: boolean;
 }
 
 export interface SimEvent {

@@ -155,3 +155,16 @@ if the town is ruined or history restarts. Feed lines: "The region begins to loo
 In the app: click a settlement's name to open a small card, then "Favor this town". The favored
 town's name shows a gold star and is always on screen when in view. This adds a click on names
 and changes no existing control; scrolling over a name still pans and zooms.
+
+## Intentional changes after M5: holding back and removing places
+
+Not in the prototype. Two more logged commands, used from the same name card:
+
+- `hold` (id, on): a held place has a quarter of its usual room, so it shrinks and stays small.
+  It does not empty out on its own while held. Any number of places can be held. Holding the
+  favored town ends its favor, and favoring a held town releases it.
+- `abandon` (id): the place is removed at once, like a town that has faded away. Its roads and
+  fields stay. On a ruin it clears the ruins.
+
+Feed lines: "X settles for a quieter life", "X is free to grow again", "X is left to the fields",
+"The ruins of X are cleared away". History with no such command is unchanged.

@@ -379,7 +379,7 @@ function townCard(): void {
   const fav = s.id === W.favored,
     can = !s.ruin && s.type === 'town',
     people = Math.round(s.pop / 10) * 10,
-    key = [s.id, fav, can, people, s.tier, s.ruinKind].join();
+    key = [s.id, fav, can, people, s.tier, s.ruinKind, s.held].join();
   if (key === cardKey) return;
   cardKey = key;
   const tier = TIERS[s.tier];
@@ -391,13 +391,19 @@ function townCard(): void {
     : `${s.type === 'town' ? tier[0].toUpperCase() + tier.slice(1) : KIND_WORD[s.type]} · ${people.toLocaleString()} people`;
   $('tnote').textContent = fav
     ? 'The region looks to this town.'
-    : can
-      ? 'Favor it and the region will look to it: more people, more roads, and the railway first.'
-      : '';
-  $('tnote').hidden = !fav && !can;
+    : s.held
+      ? 'Held back. It stays a small place.'
+      : can
+        ? 'Favor it and the region will look to it: more people, more roads, and the railway first.'
+        : '';
+  $('tnote').hidden = !fav && !can && !s.held;
   $('favor').hidden = !can;
   $('favor').textContent = fav ? 'Let it go its own way' : 'Favor this town';
   $('favor').classList.toggle('on', fav);
+  $('hold').hidden = s.ruin;
+  $('hold').textContent = s.held ? 'Let it grow' : 'Hold it back';
+  $('hold').classList.toggle('on', s.held);
+  $('abandon').textContent = s.ruin ? 'Clear the ruins' : 'Remove it';
 }
 function closeCard(): void {
   picked = null;
@@ -419,6 +425,13 @@ $('tclose').onclick = closeCard;
 $('favor').onclick = () => {
   if (!picked) return;
   void sim.apply({ type: 'favor', id: picked.id === sim.world.favored ? 0 : picked.id });
+};
+$('hold').onclick = () => {
+  if (picked) void sim.apply({ type: 'hold', id: picked.id, on: !picked.held });
+};
+$('abandon').onclick = () => {
+  if (picked) void sim.apply({ type: 'abandon', id: picked.id });
+  closeCard();
 };
 canvas.addEventListener('pointerdown', closeCard);
 addEventListener('keydown', (e) => {

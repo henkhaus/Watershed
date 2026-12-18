@@ -50,6 +50,27 @@ describe('favoring a town', () => {
     expect(sim.world.events.at(-1)!.text).toBe(`${towns[1].name} goes back to its own pace`);
   });
 
+  it('holds a town back, and removes one', () => {
+    const a = Sim.replay(SEED, [], 1900);
+    const big = a.world.setts
+      .filter((s) => s.type === 'town' && !s.ruin)
+      .sort((x, y) => y.pop - x.pop)[0];
+    const at = a.world.tickCount;
+    const held = Sim.replay(
+      SEED,
+      [{ tick: at, cmd: { type: 'hold', id: big.id, on: true } }],
+      2026,
+    );
+    const plainPop = plain.setts.find((s) => s.id === big.id)!.pop;
+    const now = held.world.setts.find((s) => s.id === big.id);
+    expect(now).toBeDefined();
+    expect(now!.pop).toBeLessThan(plainPop * 0.5);
+    held.apply({ type: 'abandon', id: big.id });
+    expect(held.world.setts.some((s) => s.id === big.id)).toBe(false);
+    expect(held.world.events.at(-1)!.text).toBe(`${big.name} is left to the fields`);
+    for (let n = 0; n < 5; n++) held.tick();
+  });
+
   it('is forgotten when history restarts', () => {
     const sim = Sim.replay(SEED, log, 1600);
     sim.apply({ type: 'restartHistory' });

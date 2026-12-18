@@ -40,7 +40,7 @@ Use these as anchors, tune by eye. Values are sRGB.
 | Lakes | #4fa6c4 to #2b6c9c |
 | Rivers | #5aa9e0 (bright, they are a highlight) |
 
-Modern-era towns use their own palettes: beach resorts in pastels, ski towns in dark timber with dark roofs, mining towns in gray stone with rust roofs, pass waystations in weathered wood and stone. City cores can turn pale gray and taller.
+Modern-era towns use their own palettes: beach resorts in pastels, ski towns as warm timber lodges with snow on their roofs (first drawn in dark timber with dark roofs, which read as black shapes on the snow), mining towns in gray stone with rust roofs, pass waystations in weathered wood and stone. City cores can turn pale gray and taller.
 
 ## Light by time of day
 

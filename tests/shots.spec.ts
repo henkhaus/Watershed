@@ -264,6 +264,15 @@ test('fixed scenes', async ({ page }) => {
       w.draw();
     });
     await page.screenshot({ path: 'screens/favor-2026.png' });
+    await page.locator('#hold').click();
+    await page.waitForFunction(() => window.__watershed.sim.world.favored === 0);
+    await page.evaluate(async () => {
+      const w = window.__watershed;
+      await w.runTicks(40);
+      w.draw();
+      w.draw();
+    });
+    await page.screenshot({ path: 'screens/favor-held.png' });
   }
   // SHOTS_UI=1: the panel on a short laptop screen, map mode, and cinematic mode.
   if (process.env.SHOTS_UI) {
