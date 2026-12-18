@@ -138,7 +138,10 @@ While no town is favored, history runs exactly as before; the determinism snapsh
 
 A favored town, while it stands:
 
-- has 1.8 times the room to grow, and grows at 0.11 a tick where others grow at 0.07;
+- has 9 times the room to grow, and never less than room for 50,000 once industry is in full
+  swing (a tenth of that before 1750), and grows at 0.11 a tick where others grow at 0.07. In
+  practice it reaches about 50,000 to 60,000 people, five times the largest unfavored city.
+  (First shipped at 1.8 times; Robert asked for five times more.)
 - is not held back as a hamlet after 1850, is not drawn down by bigger neighbors, and is never
   absorbed or emptied out;
 - draws on smaller neighbors as soon as it is larger than they are (others must be 1.5 times larger);
@@ -152,3 +155,44 @@ if the town is ruined or history restarts. Feed lines: "The region begins to loo
 In the app: click a settlement's name to open a small card, then "Favor this town". The favored
 town's name shows a gold star and is always on screen when in view. This adds a click on names
 and changes no existing control; scrolling over a name still pans and zooms.
+
+## Intentional changes after M5: holding back and removing places
+
+Not in the prototype. Two more logged commands, used from the same name card:
+
+- `hold` (id, on): a held place has a quarter of its usual room, so it shrinks and stays small.
+  It does not empty out on its own while held. Any number of places can be held. Holding the
+  favored town ends its favor, and favoring a held town releases it.
+- `abandon` (id): the place is removed at once, like a town that has faded away. Its roads and
+  fields stay. On a ruin it clears the ruins.
+
+Feed lines: "X settles for a quieter life", "X is free to grow again", "X is left to the fields",
+"The ruins of X are cleared away". History with no such command is unchanged.
+
+## Intentional changes after M5: where buildings stand
+
+The prototype laid building lots in a plain spiral around a settlement's center. Lots now go to
+the best nearby cells by a score: distance from the center, plus five times the slope, plus the
+height above the center (times 2.2) or below it (times 1.2). On flat land this is nearly the
+spiral. On a mountainside the place gathers on its bench or hollow and stays off ridge crests.
+Lots are not part of the determinism hash, and settlement and route history are unchanged.
+`new Sim(seed, { classic: true })` keeps the prototype's spiral; the parity tests use it.
+
+Switchbacks and tunnels are drawn by the renderer from the same sim routes (see
+`src/render/networks/graph.ts`): road stretches steeper than 0.55 a cell are laid out as hairpins,
+and a route that climbs at least 1.1 over a hump within 8 cells, to come back to much the same
+level, is drawn as a tunnel with a portal at each end.
+
+## Intentional changes after M5: railway grades and smoother flanks
+
+- Railways have a grade limit. A rail step steeper than 0.6 in height per cell is closed, and
+  grade adds `40 * grade^2` per cell to a rail step's cost, so lines keep to valleys and coasts.
+  A town that can only be reached up a mountainside gets no railway. Roads are unchanged. Off
+  under `classic`.
+- Generated ranges use three ridge layers (gain 0.4) where they used four (gain 0.45), the fine
+  detail term is two octaves at 1.3 where it was three at 2, and a last pass blends hill cells
+  35 percent toward their 3 x 3 mean, twice, fading out below a height of 5 and off below 1.5.
+  The count of small knobs on land fell by about a third to a half across five seeds; peaks and
+  coastlines are as before.
+
+The determinism snapshot was updated for both.

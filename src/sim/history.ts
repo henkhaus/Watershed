@@ -17,8 +17,12 @@ import {
 } from './settlements';
 
 /** How much more room a favored town has, and how fast it grows (others: 0.07). */
-const FAVOR_ROOM = 1.8;
+const FAVOR_ROOM = 9;
+/** Even on a poor site, a favored town has room for this many once industry is in full swing. */
+const FAVOR_FLOOR = 50000;
 const FAVOR_PACE = 0.11;
+/** A held place has this share of its usual room. */
+const HELD_ROOM = 0.25;
 
 /** Clear all settlements and routes and start again at year 800. */
 export function resetHistory(W: World): void {
@@ -70,7 +74,7 @@ export function tick(W: World): void {
     let eff: number;
     if (s.type === 'town') {
       eff = s.cap * (1 + 3 * u * sstep(300, 1500, s.pop));
-      if (s === fav) eff *= FAVOR_ROOM;
+      if (s === fav) eff = Math.max(eff * FAVOR_ROOM, FAVOR_FLOOR * (0.1 + 0.9 * u));
       else if (s.tier === 0 && year > 1850) eff *= 0.7;
       let pull = 0;
       if (u2 > 0 && s !== fav)
@@ -81,6 +85,7 @@ export function tick(W: World): void {
         }
       eff *= Math.max(0.06, 1 - pull * u2);
     } else eff = s.cap * (s.type === 'mine' && year >= 1960 ? 0.1 : 1);
+    if (s.held) eff *= HELD_ROOM;
     const g = (s === fav ? FAVOR_PACE : 0.07) * s.pop * (1 - s.pop / eff);
     s.pop = Math.max(5, s.pop + Math.max(g, -0.08 * s.pop) + (g > 0 ? 0.4 : 0));
     const t = targetNB(s.pop);
@@ -133,7 +138,8 @@ export function tick(W: World): void {
       }
       continue;
     }
-    if (s.pop < (year > 1850 ? 60 : 35) && year > 1700) {
+    // A held town stays small but does not empty out.
+    if (!s.held && s.pop < (year > 1850 ? 60 : 35) && year > 1700) {
       removeSett(W, s);
       log(
         W,

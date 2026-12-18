@@ -1,5 +1,8 @@
 import { N, NN, NB, type RouteKind, type Settlement, type World, hpop, hpush, slope } from './grid';
 
+/** The steepest step a railway may take, in height per cell. */
+const RAIL_MAX_GRADE = 0.6;
+
 /**
  * A* from cell a to cell b. On success the path is written into ROAD or RAILC and the edge
  * maps, and a pass candidate is queued if a road climbs high above both ends.
@@ -36,6 +39,14 @@ export function route(W: World, a: number, b: number, kind: RouteKind): boolean 
       const K = KIND[n];
       if (K === 1 || (K === 2 && H[n] < WL[n])) continue;
       let cst = nb[2] * (1 + slope(W, n) * sk + Math.max(0, H[n] - 14) * (rail ? 0.6 : 0.3));
+      if (rail && !W.classic) {
+        // A train cannot climb what a cart can. Steps steeper than the limit are closed to
+        // rails, and anything near it costs dearly, so lines keep to valleys and coasts. A
+        // town that can only be reached up a mountainside gets no railway.
+        const grade = Math.abs(H[n] - H[c]) / nb[2];
+        if (grade > RAIL_MAX_GRADE) continue;
+        cst += nb[2] * 40 * grade * grade;
+      }
       if (K === 3) cst += rc;
       if (rail) {
         if (RAILC[n]) cst *= 0.3;

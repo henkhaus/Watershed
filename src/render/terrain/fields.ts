@@ -168,12 +168,12 @@ export class Fields {
   }
 
   /** Copy roads, farms, lots and rivers. Always the whole map; it is cheap. */
-  updateOverlay(W: World): void {
+  updateOverlay(W: World, hidden?: Set<number>): void {
     const { ROAD, FARM, BUILT, KIND, ACC, riverThr } = W,
       o = this.overData;
     for (let k = 0; k < NN; k++) {
       const p = k * 4;
-      o[p] = ROAD[k] * 85;
+      o[p] = hidden?.has(k) ? 0 : ROAD[k] * 85;
       o[p + 1] = FARM[k] * 85;
       o[p + 2] = BUILT[k] ? 255 : 0;
       o[p + 3] = KIND[k] === 3 ? (ACC[k] > riverThr * 4 ? 255 : 150) : 0;

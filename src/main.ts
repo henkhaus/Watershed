@@ -67,6 +67,9 @@ let tool: Tool = 'mountain',
   dayRun = true,
   running = true;
 
+/** Cinematic mode: full screen, interface put away, brush at rest. */
+let cine = false;
+
 // ---------- toast, clock, feed ----------
 let toastTimer = 0;
 function toast(m: string, ms?: number): void {
@@ -75,7 +78,12 @@ function toast(m: string, ms?: number): void {
   if (ms) toastTimer = window.setTimeout(() => ($('toast').textContent = ''), ms);
 }
 let shownYear = -1,
-  shownEvents = -1;
+  shownEvents = -1,
+  feedStick = true;
+$('feedlist').addEventListener('scroll', () => {
+  const l = $('feedlist');
+  feedStick = l.scrollHeight - l.scrollTop - l.clientHeight < 24;
+});
 function clockUI(): void {
   const W = sim.world;
   if (W.year !== shownYear) {
@@ -94,18 +102,23 @@ function clockUI(): void {
   }
   if (W.events.length !== shownEvents) {
     shownEvents = W.events.length;
-    const last = W.events.slice(-4).reverse();
-    $('feed').replaceChildren(
-      ...last.map((e, i) => {
+    // A running column, newest at the bottom, like a live chat. It stays at the bottom unless
+    // the reader has scrolled up to look back.
+    const list = $('feedlist');
+    list.replaceChildren(
+      ...W.events.slice(-80).map((e) => {
         const d = document.createElement('div'),
           yr = document.createElement('span');
         yr.className = 'yr';
         yr.textContent = String(e.year);
         d.append(yr, e.text);
-        d.style.opacity = String(1 - i * 0.22);
         return d;
       }),
     );
+    const last = W.events.at(-1);
+    $('feedlast').textContent = last ? last.text : '';
+    $('feed').classList.toggle('empty', !last);
+    if (feedStick) list.scrollTop = list.scrollHeight;
   }
 }
 function setSpeed(v: number): void {
@@ -135,7 +148,7 @@ $('tools').addEventListener('click', (e) => {
   if (b) setTool(b.dataset.t as Tool);
 });
 function drawRing(): void {
-  view.setRing(sim.world, tool === 'look' ? null : input.hit, num('size'));
+  view.setRing(sim.world, tool === 'look' || cine ? null : input.hit, num('size'));
 }
 function readout(): void {
   const hit = input.hit,
@@ -160,11 +173,11 @@ function doUndo(): void {
 
 const input = new Input(canvas, $('cmp'), {
   rig,
-  isLookTool: () => tool === 'look',
+  isLookTool: () => tool === 'look' || cine,
   isStroking: () => stroke,
   beginStroke() {
     const hit = input.hit;
-    if (busy || !hit || tool === 'look') return false;
+    if (busy || !hit || tool === 'look' || cine) return false;
     void sim.apply({ type: 'beginStroke', x: hit.x + HALF, z: hit.z + HALF });
     stroke = true;
     return true;
@@ -196,6 +209,9 @@ const input = new Input(canvas, $('cmp'), {
     else if (k === 'q') rig.azT += Math.PI / 2;
     else if (k === 'e') rig.azT -= Math.PI / 2;
     else if (k === '`') perf.toggle();
+    else if (k === 'f') setCine(!cine);
+    else if (k === 'm') rig.setMap(!rig.map);
+    else if (k === 'escape' && cine) setCine(false);
     else if (k === '[' || k === ']') {
       const s = $<HTMLInputElement>('size');
       s.value = String(+s.value + (k === '[' ? -2 : 2));
@@ -306,6 +322,42 @@ $('daybtn').onclick = () => {
   $('daybtn').textContent = dayRun ? 'Day passing' : 'Sky paused';
 };
 
+// ---------- story feed ----------
+function foldFeed(f: boolean): void {
+  $('feed').classList.toggle('folded', f);
+  $('feedfold').setAttribute('aria-expanded', String(!f));
+  $('feedfold').querySelector('.chev')!.textContent = f ? '+' : '–';
+  localStorage.setItem('watershed.feed', f ? 'folded' : 'open');
+  if (!f) $('feedlist').scrollTop = $('feedlist').scrollHeight;
+}
+$('feedfold').onclick = () => foldFeed(!$('feed').classList.contains('folded'));
+foldFeed(localStorage.getItem('watershed.feed') === 'folded');
+
+// ---------- cinematic mode ----------
+// Full screen with the interface put away. The camera still moves; the brush rests.
+let cineTimer = 0;
+function setCine(on: boolean): void {
+  if (on === cine) return;
+  cine = on;
+  document.body.classList.toggle('cine', on);
+  closeCard();
+  drawRing();
+  $('readout').textContent = '';
+  canvas.style.cursor = on || tool === 'look' ? 'grab' : 'crosshair';
+  clearTimeout(cineTimer);
+  $('cinenote').classList.toggle('show', on);
+  if (on) cineTimer = window.setTimeout(() => $('cinenote').classList.remove('show'), 2600);
+  // Some browsers have no full screen (iPhone Safari). The interface still hides there.
+  if (on) void document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+}
+// Esc leaves full screen on its own; follow it out.
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && cine) setCine(false);
+});
+$('cine').onclick = () => setCine(true);
+$('map').onclick = () => rig.setMap(!rig.map);
+
 // ---------- town card ----------
 // Clicking a name opens a small card. A living town can be favored there, one at a time.
 let picked: Settlement | null = null,
@@ -327,7 +379,7 @@ function townCard(): void {
   const fav = s.id === W.favored,
     can = !s.ruin && s.type === 'town',
     people = Math.round(s.pop / 10) * 10,
-    key = [s.id, fav, can, people, s.tier, s.ruinKind].join();
+    key = [s.id, fav, can, people, s.tier, s.ruinKind, s.held].join();
   if (key === cardKey) return;
   cardKey = key;
   const tier = TIERS[s.tier];
@@ -339,13 +391,19 @@ function townCard(): void {
     : `${s.type === 'town' ? tier[0].toUpperCase() + tier.slice(1) : KIND_WORD[s.type]} · ${people.toLocaleString()} people`;
   $('tnote').textContent = fav
     ? 'The region looks to this town.'
-    : can
-      ? 'Favor it and the region will look to it: more people, more roads, and the railway first.'
-      : '';
-  $('tnote').hidden = !fav && !can;
+    : s.held
+      ? 'Held back. It stays a small place.'
+      : can
+        ? 'Favor it and the region will look to it: more people, more roads, and the railway first.'
+        : '';
+  $('tnote').hidden = !fav && !can && !s.held;
   $('favor').hidden = !can;
   $('favor').textContent = fav ? 'Let it go its own way' : 'Favor this town';
   $('favor').classList.toggle('on', fav);
+  $('hold').hidden = s.ruin;
+  $('hold').textContent = s.held ? 'Let it grow' : 'Hold it back';
+  $('hold').classList.toggle('on', s.held);
+  $('abandon').textContent = s.ruin ? 'Clear the ruins' : 'Remove it';
 }
 function closeCard(): void {
   picked = null;
@@ -363,10 +421,60 @@ labels.onPick = (s, x, y) => {
   // Above the name where there is room, so the card does not sit on the town itself.
   el.style.top = (y - h - 22 >= 8 ? y - h - 22 : Math.min(innerHeight - h - 8, y + 14)) + 'px';
 };
+/** Glide to a pleasing low view of a place, facing the middle of the land, framed to its size. */
+function viewTown(s: Settlement): void {
+  const x = s.i - HALF,
+    z = s.j - HALF,
+    el = 0.36;
+  // Look inward: stand on the far side of the place from the middle of the land, so the
+  // island fills the background. A place at the very middle takes its clearest side.
+  const W = sim.world;
+  let cx = 0,
+    cz = 0,
+    cn = 0;
+  for (let k = 0; k < NN; k++)
+    if (W.H[k] > 0) {
+      cx += k % N;
+      cz += (k / N) | 0;
+      cn++;
+    }
+  const dx = cn ? s.i - cx / cn : 0,
+    dz = cn ? s.j - cz / cn : 0;
+  const az = Math.hypot(dx, dz) > 6 ? Math.atan2(dx, dz) : debug.clearAz(x, z, el);
+  rig.flyTo(x, z, az, el, Math.min(60, 20 + Math.sqrt(s.nbDrawn) * 1.6));
+  closeCard();
+}
+labels.onView = viewTown;
+$('tview').onclick = () => {
+  if (picked) viewTown(picked);
+};
+// A double-click on the land does the same for the nearest place, when the brush is at rest.
+canvas.addEventListener('dblclick', (e) => {
+  if (tool !== 'look' && !cine) return;
+  const hit = rig.pick(e.clientX, e.clientY);
+  if (!hit) return;
+  let best: Settlement | null = null,
+    bd = 6;
+  for (const s of sim.world.setts) {
+    const d = Math.hypot(s.i - HALF - hit.x, s.j - HALF - hit.z);
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  if (best) viewTown(best);
+});
 $('tclose').onclick = closeCard;
 $('favor').onclick = () => {
   if (!picked) return;
   void sim.apply({ type: 'favor', id: picked.id === sim.world.favored ? 0 : picked.id });
+};
+$('hold').onclick = () => {
+  if (picked) void sim.apply({ type: 'hold', id: picked.id, on: !picked.held });
+};
+$('abandon').onclick = () => {
+  if (picked) void sim.apply({ type: 'abandon', id: picked.id });
+  closeCard();
 };
 canvas.addEventListener('pointerdown', closeCard);
 addEventListener('keydown', (e) => {
@@ -393,6 +501,7 @@ function draw(now: number, force = false): void {
   labels.update(W, rig, canvas.clientWidth, canvas.clientHeight);
   clockUI();
   townCard();
+  $('map').classList.toggle('on', rig.map);
 }
 
 let lt = performance.now(),

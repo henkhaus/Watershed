@@ -45,8 +45,10 @@ export const TOWN_COLORS: Record<SettlementType, { walls: RGB[]; roofs: RGB[] }>
     roofs: ['#e07a5f', '#f2efe8', '#6aa7bd'].map(hex),
   },
   ski: {
-    walls: ['#6b4f3a', '#5a4334', '#7a5a40'].map(hex),
-    roofs: ['#34343a', '#3d3431', '#2c3138'].map(hex),
+    // Warm timber lodges with snow on the roofs. The first palette, dark timber under dark
+    // roofs, read as black shapes against the snowfields.
+    walls: ['#9a6e4c', '#a97b55', '#8a6044', '#e8dec8'].map(hex),
+    roofs: ['#eef2f6', '#e2e8ef', '#8f4c3a'].map(hex),
   },
   mine: {
     walls: ['#9a958d', '#827c74', '#a89e8f'].map(hex),

@@ -62,7 +62,7 @@ describe('port matches the prototype exactly', () => {
 
   it('seed 20261204: land, full history, then edits', () => {
     const seed = 20261204;
-    const sim = new Sim(seed);
+    const sim = new Sim(seed, { classic: true });
     o.newWorld(seed, sim.world.H);
     const W = sim.world;
     compareLand(W, o);
@@ -101,7 +101,7 @@ describe('port matches the prototype exactly', () => {
 
   it('seed 4242: every brush, undo, weather and restart', () => {
     const seed = 4242;
-    const sim = new Sim(seed);
+    const sim = new Sim(seed, { classic: true });
     o.newWorld(seed, sim.world.H);
     const W = sim.world;
     compareLand(W, o);

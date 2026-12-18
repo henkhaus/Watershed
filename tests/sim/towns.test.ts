@@ -91,7 +91,22 @@ describe('town layout', () => {
 
 describe('route network', () => {
   const W = world();
-  const { nodes, edges } = routeNetwork(W);
+  // The plain graph: one drawn edge per sim edge. Hairpins are checked on their own below.
+  const { nodes, edges } = routeNetwork(W, false);
+
+  it('lays steep road stretches out as hairpins that stay near their cells and off water', () => {
+    const laid = routeNetwork(W);
+    expect(laid.edges.length).toBeGreaterThan(edges.length);
+    for (const n of laid.nodes.slice(nodes.length)) {
+      expect(Math.abs(n.x - (n.k % N))).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(n.z - ((n.k / N) | 0))).toBeLessThanOrEqual(0.5);
+      expect(crossesWater(W, n.k)).toBe(false);
+    }
+    for (const e of laid.edges)
+      expect(e.bridge).toBe(
+        crossesWater(W, laid.nodes[e.a].k) || crossesWater(W, laid.nodes[e.b].k),
+      );
+  });
 
   it('draws every road and rail edge once', () => {
     expect(edges.length).toBe(W.edges.size + W.rails.size);
@@ -109,8 +124,9 @@ describe('route network', () => {
 
   it('keeps relaxed nodes close to their cells', () => {
     for (const n of nodes) {
-      expect(Math.abs(n.x - (n.k % N))).toBeLessThanOrEqual(0.71);
-      expect(Math.abs(n.z - ((n.k / N) | 0))).toBeLessThanOrEqual(0.71);
+      // Half a cell of relaxing, plus the step a railway takes to run beside a shared road.
+      expect(Math.abs(n.x - (n.k % N))).toBeLessThanOrEqual(0.85);
+      expect(Math.abs(n.z - ((n.k / N) | 0))).toBeLessThanOrEqual(0.85);
     }
   });
 

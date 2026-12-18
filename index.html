@@ -19,12 +19,16 @@
       <div id="pb">
         <h2>Shape the land</h2>
         <div class="tools" id="tools"></div>
-        <label>Brush size <span id="sizev">12</span><input type="range" id="size" min="3" max="34" value="12" /></label>
-        <label>Strength <span id="strv">5</span><input type="range" id="str" min="1" max="10" value="5" /></label>
+        <div class="pair">
+          <label>Brush size <span id="sizev">12</span><input type="range" id="size" min="3" max="34" value="12" /></label>
+          <label>Strength <span id="strv">5</span><input type="range" id="str" min="1" max="10" value="5" /></label>
+        </div>
         <div class="row"><button id="undo">Undo</button><button id="erode">Weather</button></div>
         <h2>Climate</h2>
-        <label>Wind from <span id="windv">West</span><input type="range" id="wind" min="0" max="359" value="270" /></label>
-        <label>Rainfall <span id="rainv">Normal</span><input type="range" id="rain" min="3" max="15" value="8" /></label>
+        <div class="pair">
+          <label>Wind <span id="windv">West</span><input type="range" id="wind" min="0" max="359" value="270" aria-label="Wind from" /></label>
+          <label>Rain <span id="rainv">Normal</span><input type="range" id="rain" min="3" max="15" value="8" aria-label="Rainfall" /></label>
+        </div>
         <label>Temperature <span id="tempv">Temperate</span><input type="range" id="temp" min="30" max="85" value="60" /></label>
         <h2>Sky</h2>
         <label>Time of day <span id="todv">9:30 am</span><input type="range" id="tod" min="0" max="24" step="0.05" value="9.5" /></label>
@@ -45,12 +49,16 @@
             <option value="retro">Retro</option>
           </select>
         </div>
+        <div class="row">
+          <button id="map" title="North up, straight down, the whole land (M)">Map</button>
+          <button id="cine" title="Full screen with the controls put away (F)">Cinematic</button>
+        </div>
         <div class="sub" id="seedv"></div>
       </div>
     </aside>
     <div id="hint">
       Drag to sculpt · two fingers to pan · pinch to zoom · Option + two fingers, or drag the compass, to rotate and
-      tilt · [ ] brush size · P pause · ` frame time
+      tilt · [ ] brush size · P pause · M map · F cinematic · ` frame time
     </div>
     <div id="nav">
       <button id="cmp" aria-label="Drag to rotate and tilt, click to reset north" title="Drag to rotate and tilt · click to reset north">
@@ -76,11 +84,19 @@
       <header><b id="tname"></b><button class="x" id="tclose" aria-label="Close">×</button></header>
       <p id="tinfo"></p>
       <p id="tnote"></p>
+      <button id="tview" title="Glide to a view of this place (or double-click its name)">View</button>
       <button id="favor"></button>
+      <div class="row"><button id="hold"></button><button id="abandon"></button></div>
     </div>
-    <div id="feed" aria-live="polite"></div>
+    <aside id="feed">
+      <button id="feedfold" aria-expanded="true" title="Show or hide the story">
+        <span class="live"></span>Story<span id="feedlast"></span><span class="chev">–</span>
+      </button>
+      <div id="feedlist" aria-live="polite"></div>
+    </aside>
     <div id="readout"></div>
     <div id="perf" hidden></div>
+    <div id="cinenote">Press F or Esc to bring the controls back</div>
     <div id="toast">Raising a world…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import type { CameraRig } from '../render/camera';
+import { type CameraRig, hAt } from '../render/camera';
 import { HALF, N, type Settlement, type World } from '../sim';
 
 const LV = new Vector3();
@@ -12,11 +12,34 @@ function labelText(s: Settlement): string {
       : s.name;
 }
 
+/** True if terrain stands between the camera and a point just above the ground. */
+function hidden(W: World, rig: CameraRig, x: number, y: number, z: number): boolean {
+  const c = rig.cam.position,
+    dx = c.x - x,
+    dy = c.y - y,
+    dz = c.z - z,
+    flat = Math.hypot(dx, dz);
+  if (flat < 1e-3) return false;
+  // Walk toward the camera in steps of about one cell, until the ray is above any peak.
+  const n = Math.min(400, Math.floor(flat / 1.2));
+  for (let q = 3; q < n; q++) {
+    const t = q / n,
+      ry = y + dy * t;
+    if (ry > 70) break;
+    const h = hAt(W, x + dx * t, z + dz * t);
+    if (h === null) break;
+    if (h > ry + 0.6) return true;
+  }
+  return false;
+}
+
 /** Settlement name labels: sized by tier, largest first, hidden when they would collide. */
 export class Labels {
   private readonly els = new Map<Settlement, HTMLDivElement>();
   /** Called when a name is clicked, with the settlement and the click position. */
   onPick: (s: Settlement, x: number, y: number) => void = () => {};
+  /** Called when a name is double-clicked. */
+  onView: (s: Settlement) => void = () => {};
   constructor(
     private readonly root: HTMLElement,
     canvas: HTMLElement,
@@ -25,6 +48,13 @@ export class Labels {
       for (const [s, el] of this.els)
         if (el === e.target) {
           this.onPick(s, e.clientX, e.clientY);
+          return;
+        }
+    });
+    root.addEventListener('dblclick', (e) => {
+      for (const [s, el] of this.els)
+        if (el === e.target) {
+          this.onView(s);
           return;
         }
     });
@@ -80,8 +110,15 @@ export class Labels {
         const at = s.ruin ? ruinSpots.get(si) : undefined;
         if (at) LV.set(at[0] / at[2] - HALF, Math.max(0, W.HD[s.k]) + 2.5, at[1] / at[2] - HALF);
         else LV.set(s.i - HALF, Math.max(0, W.HD[s.k]) + 2.5, s.j - HALF);
+        const wx = LV.x,
+          wy = LV.y,
+          wz = LV.z;
         LV.project(rig.cam);
-        ok = LV.z <= 1 && Math.abs(LV.x) <= 1.05 && Math.abs(LV.y) <= 1.05;
+        ok =
+          LV.z <= 1 &&
+          Math.abs(LV.x) <= 1.05 &&
+          Math.abs(LV.y) <= 1.05 &&
+          !hidden(W, rig, wx, wy, wz);
       }
       if (ok) vis.push([s, el, ((LV.x + 1) / 2) * w, ((1 - LV.y) / 2) * h]);
       else el.style.display = 'none';
@@ -110,6 +147,8 @@ export class Labels {
       if (el.dataset.k !== s.type) el.dataset.k = s.type;
       const f = s.id === W.favored ? '1' : '0';
       if (el.dataset.f !== f) el.dataset.f = f;
+      const hd = s.held ? '1' : '0';
+      if (el.dataset.h !== hd) el.dataset.h = hd;
       el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
     }
   }

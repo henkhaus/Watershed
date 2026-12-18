@@ -26,6 +26,8 @@ const LINE = paint('#ece3c4'),
   CHAIR = paint('#c9433a'),
   HUT = paint('#5a4334'),
   HUT_ROOF = paint('#34343a');
+const PORTAL = paint('#a39b8c'),
+  MOUTH = paint('#1c1b1f');
 const UP: V3 = [0, 1, 0];
 
 /**
@@ -39,6 +41,8 @@ export class Networks {
   /** Sleepers and center lines. Off on the low preset. */
   private detail = true;
   private last: World | null = null;
+  /** Cells whose road runs through a tunnel. The terrain leaves its road tint off there. */
+  tunnelCells = new Set<number>();
 
   constructor(private readonly ground: (gx: number, gz: number) => number) {
     const make = () => {
@@ -70,7 +74,7 @@ export class Networks {
   /** Rebuild roads and rails from the route graph. */
   updateRoutes(W: World): void {
     this.last = W;
-    const { nodes, edges } = routeNetwork(W),
+    const { nodes, edges, tunnelCells } = routeNetwork(W),
       b = new MeshBuilder(),
       g = this.ground;
     // Height of a route of this width at a point: the highest ground under it.
@@ -106,10 +110,44 @@ export class Networks {
       y[i] = Math.max(Number.isNaN(y[i]) ? level : y[i] + 0.03, level + 0.14);
     });
 
-    for (const e of edges) this.edge(b, W, e, nodes[e.a], nodes[e.b], y[e.a], y[e.b], bed);
+    this.tunnelCells = tunnelCells;
+    const inTunnel = new Uint8Array(nodes.length),
+      inOpen = new Uint8Array(nodes.length);
+    for (const e of edges) {
+      const mark = e.tunnel ? inTunnel : inOpen;
+      mark[e.a] = mark[e.b] = 1;
+    }
+    for (const e of edges) {
+      if (!e.tunnel) {
+        this.edge(b, W, e, nodes[e.a], nodes[e.b], y[e.a], y[e.b], bed);
+        continue;
+      }
+      // A portal where the tunnel meets open road: a stone frame set back into the slope with
+      // a dark mouth, facing out along the route.
+      for (const [at, to] of [
+        [e.a, e.b],
+        [e.b, e.a],
+      ]) {
+        if (!inOpen[at]) continue;
+        const A = nodes[at],
+          B = nodes[to],
+          len = Math.hypot(B.x - A.x, B.z - A.z) || 1,
+          ux = (B.x - A.x) / len,
+          uz = (B.z - A.z) / len,
+          w = STYLES[e.cls].width,
+          base = y[at] + STYLES[e.cls].lift;
+        const p = (d: number, up: number): V3 => [
+          A.x - HALF + ux * d,
+          base + up,
+          A.z - HALF + uz * d,
+        ];
+        b.beam(p(0.04, 0.16), p(0.6, 0.16), w + 0.16, 0.36, PORTAL);
+        b.beam(p(0.02, 0.11), p(0.3, 0.11), w + 0.02, 0.24, MOUTH);
+      }
+    }
     // A pad at every land node closes the gaps where ribbons meet at an angle.
     nodes.forEach((n, i) => {
-      if (n.water || !n.cls) return;
+      if (n.water || !n.cls || (inTunnel[i] && !inOpen[i])) return;
       const st = STYLES[n.cls],
         r = st.width / 2,
         c: V3 = [n.x - HALF, y[i] + st.lift, n.z - HALF];

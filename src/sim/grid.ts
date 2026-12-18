@@ -60,6 +60,8 @@ export interface Settlement {
   /** Farm radius reached so far. */
   rf: number;
   gone: boolean;
+  /** Held back by the player: it stays a small place. */
+  held: boolean;
 }
 
 export interface SimEvent {
@@ -131,6 +133,8 @@ export interface World {
   edges: Map<number, number>;
   rails: Map<number, number>;
   pendingPass: number[];
+  /** Prototype rules only: turns off the changes made since (used by the parity tests). */
+  classic: boolean;
   /** Id of the town the player has favored, or 0. */
   favored: number;
   /** Tick at which it was favored, and how many extra roads it has been given since. */
@@ -196,6 +200,7 @@ export function createWorld(): World {
     edges: new Map(),
     rails: new Map(),
     pendingPass: [],
+    classic: false,
     favored: 0,
     favorSince: 0,
     favorLinks: 0,
