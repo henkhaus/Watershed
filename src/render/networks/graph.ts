@@ -134,7 +134,7 @@ export function routeNetwork(W: World): { nodes: Node[]; edges: Edge[] } {
           }
         }
       }
-      const SIDE = 0.4;
+      const SIDE = 0.34;
       const shift: [number, number][] = [];
       for (let n = 0; n < count; n++) {
         const l = links[n];

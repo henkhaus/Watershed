@@ -109,8 +109,9 @@ describe('route network', () => {
 
   it('keeps relaxed nodes close to their cells', () => {
     for (const n of nodes) {
-      expect(Math.abs(n.x - (n.k % N))).toBeLessThanOrEqual(0.71);
-      expect(Math.abs(n.z - ((n.k / N) | 0))).toBeLessThanOrEqual(0.71);
+      // Half a cell of relaxing, plus the step a railway takes to run beside a shared road.
+      expect(Math.abs(n.x - (n.k % N))).toBeLessThanOrEqual(0.85);
+      expect(Math.abs(n.z - ((n.k / N) | 0))).toBeLessThanOrEqual(0.85);
     }
   });
 
