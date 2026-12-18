@@ -109,7 +109,7 @@ function nameFor(W: World, F: number): [string, SiteKey] {
   return ['New ' + PRE[(r.next() * PRE.length) | 0], key];
 }
 
-function sname(W: World, list: string[]): string {
+export function sname(W: World, list: string[]): string {
   const r = W.simR;
   for (let a = 0; a < 25; a++) {
     const p = PRE[(r.next() * PRE.length) | 0];
@@ -140,7 +140,8 @@ export function capFor(W: World, s: Settlement): number {
       a *
       (s.feat & 5 ? 1.6 : 1) *
       (s.feat & 2 ? 1.3 : 1) *
-      (1 + 0.15 * Math.min(s.links, 5))
+      (1 + 0.15 * Math.min(s.links, 5)) *
+      (s.harbor ? 1.5 : 1)
   );
 }
 
@@ -175,6 +176,7 @@ function blank(W: World, k: number, type: SettlementType): Settlement {
     rf: 0,
     gone: false,
     held: false,
+    harbor: false,
   };
 }
 
@@ -315,7 +317,7 @@ export function farms(W: World, s: Settlement): boolean {
 }
 
 /** Add a special settlement and link it to its nearest neighbor (waystations excepted). */
-function addSett(
+export function addSett(
   W: World,
   k: number,
   type: SettlementType,
@@ -486,7 +488,7 @@ export function checkRuins(W: World): void {
   }
   for (let k = 0; k < NN; k++) {
     const wet = KIND[k] === 1 || (KIND[k] === 2 && H[k] < WL[k]);
-    if (wet) {
+    if (wet && !W.BRIDGE[k]) {
       ROAD[k] = 0;
       RAILC[k] = 0;
     }

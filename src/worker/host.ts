@@ -2,6 +2,7 @@ import { type Command, N, Sim } from '../sim';
 import {
   type Climate,
   type Diff,
+  type Save,
   OVERLAY_FIELDS,
   type OverlayField,
   TERRAIN_FIELDS,
@@ -42,9 +43,31 @@ export class SimHost {
       (climate.windB !== W.windB || climate.rainK !== W.rainK || climate.tempK !== W.tempK)
     )
       this.sim.apply({ type: 'setClimate', ...climate });
+    this.fresh();
+  }
+
+  /** A new world is in place: the next diff resends everything. */
+  private fresh(): void {
     this.epoch++;
     this.sent = { terrain: -1, overlay: -1, routes: -1, lots: -1, events: -1 };
     for (const f of OVERLAY_FIELDS) this.last[f].fill(0);
+  }
+
+  /** The world as data. The log is copied, so later commands do not reach into the save. */
+  save(): Save {
+    const W = this.sim.world;
+    return { seed: this.sim.seed, log: this.sim.log.slice(), tick: W.tickCount, year: W.year };
+  }
+
+  restore(save: Save): void {
+    this.sim = Sim.restore(save.seed, save.log, save.tick);
+    this.fresh();
+  }
+
+  /** Go back to a year of the current history. What was done after it is left behind. */
+  rewind(year: number): void {
+    this.sim = Sim.rewind(this.sim.seed, this.sim.log, year);
+    this.fresh();
   }
 
   apply(seq: number, cmd: Command): void {

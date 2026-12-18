@@ -3,6 +3,7 @@ import { N, NN, type World, createWorld, heightAt, refreshDisplayHeight } from '
 import { resetHistory, tick } from './history';
 import { hydro } from './hydrology';
 import { Rng } from './rng';
+import { type NudgeKind, nudge } from './nudges';
 import { abandon, checkRuins, favor, hold } from './settlements';
 import { computeSuit } from './suitability';
 import { type SculptTool, droplets, generate, sculpt } from './terrain';
@@ -13,6 +14,7 @@ export { TIERS, targetNB, tierOf } from './settlements';
 export { hash, sstep, ridged, vnoise } from './noise';
 export { sculpt } from './terrain';
 export type { SculptTool } from './terrain';
+export type { NudgeKind } from './nudges';
 
 /** Everything that can change a world besides the passing of time. Positions are grid cells. */
 export type Command =
@@ -36,7 +38,9 @@ export type Command =
   /** Hold a place back so it stays small, or release it. */
   | { type: 'hold'; id: number; on: boolean }
   /** Remove a place, or clear its ruins. */
-  | { type: 'abandon'; id: number };
+  | { type: 'abandon'; id: number }
+  /** Place one thing at a cell and let history bend around it. */
+  | { type: 'nudge'; kind: NudgeKind; x: number; z: number };
 
 /** A command and the tick count at which it was applied. */
 export interface LoggedCommand {
@@ -86,6 +90,39 @@ export class Sim {
 
   canUndo(): boolean {
     return this.world.undo.length > 0;
+  }
+
+  /**
+   * Rebuild a world from a seed and a log, stopping at a year of the latest history (the one
+   * after the last restart). Commands logged after that moment are left out. The returned sim's
+   * own log is the part that was replayed, so it can carry on as a new branch.
+   */
+  static rewind(seed: number, log: readonly LoggedCommand[], year: number): Sim {
+    let from = 0;
+    for (let q = 0; q < log.length; q++) if (log[q].cmd.type === 'restartHistory') from = q + 1;
+    const sim = new Sim(seed);
+    const W = sim.world;
+    let p = 0;
+    for (;;) {
+      // Everything up to the last restart is replayed whatever the year.
+      while (p < from && log[p].tick <= W.tickCount) sim.apply(log[p++].cmd);
+      if (p >= from && W.year >= year) break;
+      while (p < log.length && log[p].tick <= W.tickCount) sim.apply(log[p++].cmd);
+      sim.tick();
+    }
+    return sim;
+  }
+
+  /** Rebuild a world from a seed and a log, ending at the tick the log was saved at. */
+  static restore(seed: number, log: readonly LoggedCommand[], tick: number): Sim {
+    const sim = new Sim(seed);
+    let p = 0;
+    for (;;) {
+      while (p < log.length && log[p].tick <= sim.world.tickCount) sim.apply(log[p++].cmd);
+      if (sim.world.tickCount >= tick && p >= log.length) break;
+      sim.tick();
+    }
+    return sim;
   }
 
   /** Rebuild a world from a seed and a log, then run on until the given year. */
@@ -144,6 +181,9 @@ function applyCommand(W: World, cmd: Command): void {
       break;
     case 'abandon':
       abandon(W, cmd.id);
+      break;
+    case 'nudge':
+      nudge(W, cmd.kind, cmd.x, cmd.z);
       break;
     case 'restartHistory':
       resetHistory(W);

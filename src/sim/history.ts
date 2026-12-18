@@ -21,6 +21,8 @@ const FAVOR_ROOM = 9;
 /** Even on a poor site, a favored town has room for this many once industry is in full swing. */
 const FAVOR_FLOOR = 50000;
 const FAVOR_PACE = 0.11;
+/** Towns within this many cells of an abbey have a quarter more room. */
+const ABBEY_REACH = 14;
 /** A held place has this share of its usual room. */
 const HELD_ROOM = 0.25;
 
@@ -31,6 +33,7 @@ export function resetHistory(W: World): void {
   W.RAILC.fill(0);
   W.FARM.fill(0);
   W.BUILT.fill(0);
+  W.BRIDGE.fill(0);
   W.edges.clear();
   W.rails.clear();
   W.pendingPass.length = 0;
@@ -70,6 +73,7 @@ export function tick(W: World): void {
   if (W.favored && !fav) W.favored = 0;
 
   // Growth.
+  const abbeys = live.filter((s) => s.type === 'abbey');
   for (const s of live) {
     let eff: number;
     if (s.type === 'town') {
@@ -90,6 +94,9 @@ export function tick(W: World): void {
       eff *= Math.max(0.06, 1 - pull * u2);
     } else eff = s.cap * (s.type === 'mine' && year >= 1960 ? 0.1 : 1);
     if (s.held) eff *= HELD_ROOM;
+    // An abbey draws pilgrims and trade to the towns around it.
+    if (s.type === 'town' && abbeys.some((a) => Math.hypot(a.i - s.i, a.j - s.j) < ABBEY_REACH))
+      eff *= 1.25;
     const g = (s === fav ? FAVOR_PACE : 0.07) * s.pop * (1 - s.pop / eff);
     s.pop = Math.max(5, s.pop + Math.max(g, -0.08 * s.pop) + (g > 0 ? 0.4 : 0));
     const t = targetNB(s.pop, W.classic);

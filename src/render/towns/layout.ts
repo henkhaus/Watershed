@@ -60,6 +60,11 @@ export const TOWN_COLORS: Record<SettlementType, { walls: RGB[]; roofs: RGB[] }>
     walls: ['#b8a98a', '#9c8566', '#c9bfa8'].map(hex),
     roofs: ['#57504a', '#6f4a36', '#4f565e'].map(hex),
   },
+  abbey: {
+    // Pale stone under slate, a quiet cluster round its church.
+    walls: ['#d9d0bc', '#cfc6b2', '#e3dccb'].map(hex),
+    roofs: ['#5d6670', '#6b6f73', '#7a5a48'].map(hex),
+  },
 };
 const CORE_WALLS = ['#c9cbcc', '#d8d4cc', '#bfc4c8'].map(hex);
 const TOWER_WALLS = ['#c9d2da', '#b4c4d2', '#ddd8cd', '#a9bccb', '#d8c7ae'].map(hex);
@@ -142,6 +147,7 @@ function landmarksFor(s: Settlement): Landmark[] {
   if (s.type === 'mine') return ['headframe'];
   if (s.type === 'pass') return ['inn'];
   if (s.type === 'beach') return ['pavilion'];
+  if (s.type === 'abbey') return ['church'];
   if (s.tier >= 3) return ['church', 'market'];
   if (s.tier >= 1) return ['church'];
   return [];

@@ -31,7 +31,7 @@ export const FEAT_RIVER = 8;
 export const FEAT_LAKE = 16;
 export const FEAT_COAST = 32;
 
-export type SettlementType = 'town' | 'mine' | 'beach' | 'ski' | 'pass';
+export type SettlementType = 'town' | 'mine' | 'beach' | 'ski' | 'pass' | 'abbey';
 export type SiteKey = 'mouth' | 'meet' | 'bay' | 'river' | 'lake' | 'coast' | 'land';
 export type RouteKind = 1 | 2 | 3 | 'rail';
 
@@ -62,6 +62,8 @@ export interface Settlement {
   gone: boolean;
   /** Held back by the player: it stays a small place. */
   held: boolean;
+  /** Harbor works were built here at the player's word. */
+  harbor: boolean;
 }
 
 export interface SimEvent {
@@ -113,6 +115,8 @@ export interface World {
   ROAD: Uint8Array;
   FARM: Uint8Array;
   BUILT: Uint8Array;
+  /** Water cells a bridge was placed over. Routes may cross them. */
+  BRIDGE: Uint8Array;
 
   // Shared binary heap (priority flood and A*). Keys are float32 on purpose, as in the prototype.
   hk: Float32Array;
@@ -186,6 +190,7 @@ export function createWorld(): World {
     ROAD: u(),
     FARM: u(),
     BUILT: u(),
+    BRIDGE: u(),
     hk: new Float32Array(NN * 4),
     hv: new Int32Array(NN * 4),
     hn: 0,
