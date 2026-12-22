@@ -4,7 +4,7 @@ import type { FromWorker, ToWorker } from './protocol';
 // The worker shell: it owns the world, runs the history clock and posts diffs.
 const host = new SimHost();
 const scope = self as unknown as {
-  postMessage(m: FromWorker, transfer: ArrayBuffer[]): void;
+  postMessage(m: FromWorker, transfer?: ArrayBuffer[]): void;
   onmessage: ((e: MessageEvent<ToWorker>) => void) | null;
 };
 const MAX_TICKS_PER_PASS = 4;
@@ -23,6 +23,13 @@ scope.onmessage = (e) => {
   const m = e.data;
   if (m.type === 'load') {
     host.load(m.seed, m.climate);
+    acc = 0;
+    post(0);
+  } else if (m.type === 'save') {
+    scope.postMessage({ type: 'save', id: m.id, save: host.save() });
+  } else if (m.type === 'restore' || m.type === 'rewind') {
+    if (m.type === 'restore') host.restore(m.save);
+    else host.rewind(m.year);
     acc = 0;
     post(0);
   } else if (m.type === 'cmd') {

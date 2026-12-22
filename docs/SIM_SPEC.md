@@ -196,3 +196,52 @@ level, is drawn as a tunnel with a portal at each end.
   coastlines are as before.
 
 The determinism snapshot was updated for both.
+
+## Intentional changes in M6: city growth
+
+- Lot count: `2 + p^0.55 * 0.32 + max(0, p - 5000)^0.72 * 0.22`, capped at 1,600 (the prototype
+  stopped at 260 and had no second term). Lots may lie up to 28 cells from the center (18 before).
+- The favored town's room is multiplied by `1 + max(0, year - 1980) / 70`, so it keeps growing.
+  It reaches about 100,000 by 2026 and about 175,000 by 2100 on the default seed, and absorbs
+  small towns inside its reach by the existing rule.
+- Both are off under `classic`. Lots are not hashed; the determinism snapshot is unchanged.
+
+How a city looks (old town kept at the heart, blocks and towers around it from 1900 on) is the
+renderer's reading of the same lots: see `src/render/towns/layout.ts`.
+
+## Intentional changes in M6: nudges
+
+The prototype has no nudges. A nudge is the logged command `nudge {kind, x, z}`: the player
+places one thing at a cell and history bends around it. Each one writes a feed line that says
+what happened, or why nothing could be done there. The rules are in `src/sim/nudges.ts`.
+
+- **Town.** A new town on firm land at least 4 cells from any other place, with a road to the
+  nearest place. It is `planted`: its room is never below 600 people, bigger neighbors can draw
+  away at most half of that room, and it is neither absorbed nor faded out. Otherwise it grows
+  by the usual rules, so a planted town on good ground becomes as large as any other.
+- **Abbey.** A new place of type `abbey` (room for 350 people) on firm land at least 5 cells
+  from any other place. Towns within 14 cells of an abbey have a quarter more room.
+- **Mine.** A mining camp (room for 900) on the same kind of ground, in any age. It winds down
+  after 1960 like every other mine.
+- **Harbor works.** The nearest town on the water within 8 cells gets `harbor`, which multiplies
+  its room by 1.5. Once per town.
+- **Rail line.** A railway from the nearest place within 10 cells to the nearest town (or to the
+  nearest town already on the railway, once there is one), whatever the year. The grade limit
+  still holds, and the feed says so when no line can be laid.
+- **Bridge.** The shortest straight crossing, of at most about 9 cells, through the clicked water
+  cell along one of four axes. Its cells are marked in `W.BRIDGE`, where routes may cross open
+  water and survive a recompute of the land. A road is laid from bank to bank and on to the
+  nearest place on each side. A restart of history clears all bridges.
+
+A history without nudges is unchanged: the determinism snapshot is the same.
+
+## Rewind, restore and saves (M6)
+
+A world is its seed and its input log, so these are replays, not new rules.
+
+- `Sim.restore(seed, log, tick)` replays the whole log and stops at the tick a save was made.
+- `Sim.rewind(seed, log, year)` replays to a year of the latest history (the one after the last
+  `restartHistory`) and leaves out every command logged after that moment. The sim it returns
+  carries the shortened log, so whatever happens next is a new history.
+- The page stores `{seed, log, tick}` for each history in IndexedDB. No snapshots of world state
+  are stored: see the decision in `docs/plans/M6.md`.

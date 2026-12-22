@@ -40,6 +40,7 @@ const CAPS: Record<Shape, number> = {
   hip: MAX_BUILDINGS,
   hipChimney: MAX_BUILDINGS,
   block: 8000,
+  tower: 4000,
   ruin: 8000,
   church: 512,
   headframe: 512,

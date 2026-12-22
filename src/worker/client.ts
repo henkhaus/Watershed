@@ -1,6 +1,6 @@
 import { type Command, type World, createWorld, heightAt, sculpt } from '../sim';
-import { applyDiff } from './mirror';
-import type { Climate, FromWorker, ToWorker } from './protocol';
+import { applyDiff, resetMirror } from './mirror';
+import type { Climate, FromWorker, Save, ToWorker } from './protocol';
 
 /**
  * The main thread's handle on the sim worker. `world` is a mirror that the renderer and UI
@@ -22,6 +22,7 @@ export class SimClient {
   private nextId = 1;
   private readonly waiting = new Map<number, () => void>();
   private loaded: (() => void) | null = null;
+  private readonly saves = new Map<number, (s: Save) => void>();
   /** Commands the worker has not answered yet, by sequence number. */
   private readonly pending = new Map<number, () => void>();
 
@@ -35,14 +36,18 @@ export class SimClient {
   }
 
   private receive(m: FromWorker): void {
+    if (m.type === 'save') {
+      this.saves.get(m.id)?.(m.save);
+      this.saves.delete(m.id);
+      return;
+    }
     const d = m.diff,
       W = this.world,
       fresh = d.epoch !== this.epoch;
     if (fresh) {
       this.epoch = d.epoch;
       this.terrainGate = 0;
-      W.setts = [];
-      W.events.length = 0;
+      resetMirror(W);
     }
     applyDiff(W, d, d.seq < this.terrainGate);
     this.canUndo = d.canUndo;
@@ -72,6 +77,11 @@ export class SimClient {
     });
   }
 
+  /** How many commands have been sent. It changes whenever the player does anything. */
+  get commands(): number {
+    return this.seq;
+  }
+
   /** Send a command. Resolves when the worker's answer to it is in the mirror. */
   apply(cmd: Command): Promise<void> {
     const seq = ++this.seq,
@@ -87,13 +97,41 @@ export class SimClient {
       cmd.type !== 'restartHistory' &&
       cmd.type !== 'favor' &&
       cmd.type !== 'hold' &&
-      cmd.type !== 'abandon'
+      cmd.type !== 'abandon' &&
+      cmd.type !== 'nudge'
     ) {
       this.terrainGate = seq;
     }
     this.post({ type: 'cmd', seq, cmd });
     if (cmd.type === 'sculpt' || cmd.type === 'beginStroke') return Promise.resolve();
     return new Promise((res) => this.pending.set(seq, res));
+  }
+
+  /** The worker's world as data: seed, input log and the tick it has reached. */
+  save(): Promise<Save> {
+    const id = this.nextId++;
+    return new Promise((res) => {
+      this.saves.set(id, res);
+      this.post({ type: 'save', id });
+    });
+  }
+
+  /** Replace the world with a saved one. Resolves when it is in the mirror. */
+  restore(save: Save): Promise<void> {
+    this.pending.clear();
+    return new Promise((res) => {
+      this.loaded = res;
+      this.post({ type: 'restore', save });
+    });
+  }
+
+  /** Go back to a year of the current history. Resolves when that world is in the mirror. */
+  rewind(year: number): Promise<void> {
+    this.pending.clear();
+    return new Promise((res) => {
+      this.loaded = res;
+      this.post({ type: 'rewind', year });
+    });
   }
 
   setSpeed(tps: number): void {

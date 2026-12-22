@@ -7,6 +7,7 @@ import type { WorldView } from './render/view';
 import {
   type Command,
   HALF,
+  type NudgeKind,
   N,
   NN,
   type SculptTool,
@@ -18,6 +19,7 @@ import {
 import { Input } from './ui/input';
 import { Labels } from './ui/labels';
 import { PerfReadout } from './ui/readout';
+import { type Timeline, loadStored, saveStored } from './ui/store';
 import { SimClient } from './worker/client';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -35,10 +37,16 @@ const TOOLS: [Tool, string][] = [
 
 const canvas = $<HTMLCanvasElement>('c');
 const params = new URLSearchParams(location.search);
-const startSeed = Number(params.get('seed')) || 20261204;
+// Robert's pick for the world a first visit opens on.
+const startSeed = Number(params.get('seed')) || 467923;
 // History runs in a worker. `sim.world` is the main thread's mirror of it.
 const sim = new SimClient();
-await sim.load(startSeed);
+// The world from the last visit comes back, unless the address asks for a seed.
+const stored = params.has('seed') ? null : await loadStored();
+let timelines: Timeline[] = stored ? stored.timelines : [],
+  currentId = stored ? stored.current : 1;
+if (stored) await sim.restore(timelines.find((t) => t.id === currentId)!.save);
+else await sim.load(startSeed);
 // `?post=0` draws without the lens, bloom and grade, to see what they cost on a given machine.
 const plain = (q: Quality): Quality =>
   params.get('post') === '0' ? { ...q, tiltShift: 0, bloom: false, grade: false } : q;
@@ -66,6 +74,8 @@ let tool: Tool = 'mountain',
   animT = 0,
   dayRun = true,
   running = true;
+/** A nudge waiting for a click on the land, or none. */
+let armed: NudgeKind | null = null;
 
 /** Cinematic mode: full screen, interface put away, brush at rest. */
 let cine = false;
@@ -89,6 +99,11 @@ function clockUI(): void {
   if (W.year !== shownYear) {
     shownYear = W.year;
     $('year').textContent = 'Year ' + W.year;
+    if (!scrubbing) {
+      const w = $<HTMLInputElement>('when');
+      w.max = String(W.year);
+      w.value = w.max;
+    }
     let n = 0,
       p = 0;
     for (const s of W.setts)
@@ -141,6 +156,7 @@ function setTool(t: Tool): void {
   tool = t;
   for (const b of $('tools').children) b.classList.toggle('on', (b as HTMLElement).dataset.t === t);
   canvas.style.cursor = t === 'look' ? 'grab' : 'crosshair';
+  arm(null);
   drawRing();
 }
 $('tools').addEventListener('click', (e) => {
@@ -148,7 +164,11 @@ $('tools').addEventListener('click', (e) => {
   if (b) setTool(b.dataset.t as Tool);
 });
 function drawRing(): void {
-  view.setRing(sim.world, tool === 'look' || cine ? null : input.hit, num('size'));
+  view.setRing(
+    sim.world,
+    armed ? input.hit : tool === 'look' || cine ? null : input.hit,
+    armed ? 2 : num('size'),
+  );
 }
 function readout(): void {
   const hit = input.hit,
@@ -173,10 +193,17 @@ function doUndo(): void {
 
 const input = new Input(canvas, $('cmp'), {
   rig,
-  isLookTool: () => tool === 'look' || cine,
+  isLookTool: () => !armed && (tool === 'look' || cine),
   isStroking: () => stroke,
   beginStroke() {
     const hit = input.hit;
+    if (armed) {
+      // A nudge takes one click. The feed says what came of it.
+      if (hit && !busy)
+        void sim.apply({ type: 'nudge', kind: armed, x: hit.x + HALF, z: hit.z + HALF });
+      arm(null);
+      return false;
+    }
     if (busy || !hit || tool === 'look' || cine) return false;
     void sim.apply({ type: 'beginStroke', x: hit.x + HALF, z: hit.z + HALF });
     stroke = true;
@@ -211,6 +238,7 @@ const input = new Input(canvas, $('cmp'), {
     else if (k === '`') perf.toggle();
     else if (k === 'f') setCine(!cine);
     else if (k === 'm') rig.setMap(!rig.map);
+    else if (k === 'escape' && armed) arm(null);
     else if (k === 'escape' && cine) setCine(false);
     else if (k === '[' || k === ']') {
       const s = $<HTMLInputElement>('size');
@@ -219,6 +247,28 @@ const input = new Input(canvas, $('cmp'), {
       drawRing();
     }
   },
+});
+
+// ---------- nudges ----------
+const NUDGE_ASK: Record<NudgeKind, string> = {
+  town: 'Click open ground to found a town',
+  abbey: 'Click open ground for an abbey',
+  mine: 'Click open ground for a mine',
+  harbor: 'Click a town on the water for harbor works',
+  rail: 'Click a place to lay a railway from',
+  bridge: 'Click the water where a bridge should cross',
+};
+function arm(kind: NudgeKind | null): void {
+  if (armed === kind) return;
+  armed = kind;
+  for (const b of $('nudges').children)
+    b.classList.toggle('on', (b as HTMLElement).dataset.n === kind);
+  canvas.style.cursor = kind ? 'copy' : tool === 'look' || cine ? 'grab' : 'crosshair';
+  toast(kind ? NUDGE_ASK[kind] + ' · Esc to leave it' : '');
+}
+$('nudges').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button');
+  if (b) arm(armed === b.dataset.n ? null : (b.dataset.n as NudgeKind));
 });
 setTool('mountain');
 
@@ -267,7 +317,8 @@ $('fold').onclick = () => {
 };
 function setBusy(b: boolean): void {
   busy = b;
-  for (const id of ['erode', 'new', 'undo']) $<HTMLButtonElement>(id).disabled = b;
+  for (const id of ['erode', 'new', 'undo', 'restart', 'when', 'branches'])
+    $<HTMLInputElement>(id).disabled = b;
 }
 $('erode').onclick = () => {
   if (busy) return;
@@ -278,15 +329,124 @@ $('erode').onclick = () => {
     toast('');
   });
 };
+/** A different world is in the mirror: let everything that draws it start over. */
+function worldChanged(): void {
+  const W = sim.world;
+  labels.clear();
+  closeCard();
+  view.invalidate();
+  shownYear = shownEvents = -1;
+  $('seedv').textContent = 'Seed ' + W.seed;
+  // The climate sliders follow the world that came back.
+  $<HTMLInputElement>('wind').value = String(W.windB);
+  $<HTMLInputElement>('rain').value = String(Math.round(W.rainK * 10));
+  $<HTMLInputElement>('temp').value = String(Math.round(W.tempK * 100));
+  sliderLabels();
+  branchUI();
+}
 async function loadWorld(seed: number): Promise<void> {
   // The climate sliders carry over to a new world, as in the prototype.
   const { windB, rainK, tempK } = climateFromSliders();
   await sim.load(seed, { windB, rainK, tempK });
-  labels.clear();
-  view.invalidate();
-  shownYear = shownEvents = -1;
-  $('seedv').textContent = 'Seed ' + seed;
+  timelines = [];
+  await keep();
+  worldChanged();
 }
+
+// ---------- saving, rewinding and branches ----------
+// A world is its seed plus everything done to it, so a save is small. The browser keeps the
+// current history and the ones left behind by rewinding.
+const MAX_TIMELINES = 8;
+let scrubbing = false,
+  savedAt = '';
+/** Write the current history into its slot and store everything. */
+async function keep(): Promise<void> {
+  const save = await sim.save();
+  let cur = timelines.find((t) => t.id === currentId);
+  if (!cur) {
+    currentId = 1 + Math.max(0, ...timelines.map((t) => t.id));
+    cur = { id: currentId, name: 'First history', save };
+    timelines.push(cur);
+  }
+  cur.save = save;
+  savedAt = stamp();
+  await saveStored({ v: 1, current: currentId, timelines });
+}
+/** Changes whenever history moves or the player does anything. */
+const stamp = () => sim.world.tickCount + ':' + sim.commands;
+function autosave(): void {
+  // Nothing new since the last save: leave the disk alone.
+  if (busy || stroke || !running || savedAt === stamp()) return;
+  void keep().then(branchUI);
+}
+function branchUI(): void {
+  const sel = $<HTMLSelectElement>('branches');
+  sel.hidden = timelines.length < 2;
+  sel.replaceChildren(
+    ...timelines.map((t) => {
+      const o = document.createElement('option');
+      o.value = String(t.id);
+      o.textContent = t.id === currentId ? t.name : `${t.name} · ${t.save.year}`;
+      return o;
+    }),
+  );
+  sel.value = String(currentId);
+}
+/** Go back to a year. The history being left stays in the list as it was. */
+async function rewindTo(year: number): Promise<void> {
+  if (busy) return;
+  setBusy(true);
+  toast(`Going back to ${year}…`);
+  await keep();
+  const id = 1 + Math.max(...timelines.map((t) => t.id));
+  await sim.rewind(year);
+  timelines.push({ id, name: `History ${id}, from ${sim.world.year}`, save: await sim.save() });
+  currentId = id;
+  // Keep the list short: the oldest history that is not this one goes first.
+  while (timelines.length > MAX_TIMELINES)
+    timelines.splice(
+      timelines.findIndex((t) => t.id !== currentId),
+      1,
+    );
+  await keep();
+  worldChanged();
+  setBusy(false);
+  toast(`Year ${sim.world.year}. What you change now starts a new history`, 3200);
+}
+async function switchTo(id: number): Promise<void> {
+  const t = timelines.find((x) => x.id === id);
+  if (busy || !t || id === currentId) return branchUI();
+  setBusy(true);
+  toast('Returning to that history…');
+  await keep();
+  await sim.restore(t.save);
+  currentId = id;
+  await keep();
+  worldChanged();
+  setBusy(false);
+  toast('');
+}
+{
+  // History moves ten years at a time before 1500, so the slider does too. Letting go at the
+  // far right end means staying in the present.
+  const snap = (y: number) =>
+    y >= sim.world.year - 3 ? sim.world.year : y < 1500 ? Math.round(y / 10) * 10 : y;
+  const w = $<HTMLInputElement>('when');
+  w.addEventListener('input', () => {
+    scrubbing = true;
+    $('whenv').textContent = snap(+w.value) < sim.world.year ? 'Back to ' + snap(+w.value) : '';
+  });
+  w.addEventListener('change', () => {
+    const y = snap(+w.value);
+    scrubbing = false;
+    $('whenv').textContent = '';
+    shownYear = -1;
+    if (y < sim.world.year) void rewindTo(y);
+  });
+  $<HTMLSelectElement>('branches').onchange = (e) =>
+    void switchTo(+(e.target as HTMLSelectElement).value);
+}
+window.setInterval(autosave, 10000);
 function newWorld(seed: number): void {
   setBusy(true);
   toast('Raising a world…');
@@ -367,6 +527,7 @@ const KIND_WORD: Record<string, string> = {
   beach: 'Seaside resort',
   ski: 'Ski resort',
   pass: 'Waystation',
+  abbey: 'Abbey',
 };
 function townCard(): void {
   const W = sim.world,
@@ -553,7 +714,12 @@ $('seedv').textContent = 'Seed ' + startSeed;
 toast('');
 setSpeed(tps);
 // History rests while the tab is hidden, as it did when it ran on the frame loop.
-document.addEventListener('visibilitychange', () => setSpeed(tps));
+document.addEventListener('visibilitychange', () => {
+  setSpeed(tps);
+  if (document.hidden) autosave();
+});
+if (stored) worldChanged();
+else void keep();
 requestAnimationFrame(frame);
 
 // ---------- stepped clock for screenshots and debugging ----------
@@ -588,6 +754,17 @@ const debug = {
   },
   apply(cmd: Command): Promise<void> {
     return sim.apply(cmd);
+  },
+  /** Go back to a year of this history, as the time slider does. */
+  rewind(year: number): Promise<void> {
+    return rewindTo(year);
+  },
+  /** Store the world now, as the autosave does. */
+  keep(): Promise<void> {
+    return keep().then(branchUI);
+  },
+  get histories() {
+    return timelines;
   },
   /** Run history for a number of ticks and wait for the result. */
   runTicks(ticks: number): Promise<void> {

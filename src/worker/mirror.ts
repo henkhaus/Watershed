@@ -2,6 +2,16 @@ import { N, type Settlement, type World } from '../sim';
 import { type Diff, OVERLAY_FIELDS, TERRAIN_FIELDS } from './protocol';
 
 /**
+ * A new world is on its way: empty what a first diff does not overwrite. The host sends only the
+ * rows of painted fields that differ from blank, so the old world's roads and farms must go.
+ */
+export function resetMirror(W: World): void {
+  W.setts = [];
+  W.events.length = 0;
+  for (const f of OVERLAY_FIELDS) W[f].fill(0);
+}
+
+/**
  * Bring the main thread's copy of the world up to date with a diff from the worker.
  * Settlement objects keep their identity from one diff to the next, so labels can hold on to
  * them. With keepTerrain the terrain fields are left alone: a newer snapshot is on its way.

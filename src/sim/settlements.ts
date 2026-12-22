@@ -58,7 +58,7 @@ const SUF: Record<SiteKey, string[]> = {
   coast: ['sea', 'cliff', 'strand'],
   land: ['ton', 'by', 'field', 'stead', 'ley', 'dale', 'thorpe'],
 };
-const REASON: Record<SiteKey, string> = {
+export const REASON: Record<SiteKey, string> = {
   mouth: 'at a river mouth',
   meet: 'where two rivers meet',
   bay: 'on a sheltered bay',
@@ -70,14 +70,21 @@ const REASON: Record<SiteKey, string> = {
 
 export const TIERS = ['hamlet', 'village', 'town', 'city'];
 export const tierOf = (p: number): number => (p < 200 ? 0 : p < 1000 ? 1 : p < 6000 ? 2 : 3);
-export const targetNB = (p: number): number =>
-  Math.min(260, Math.round(2 + Math.pow(p, 0.55) * 0.32));
+export const targetNB = (p: number, classic = false): number =>
+  classic
+    ? Math.min(260, Math.round(2 + Math.pow(p, 0.55) * 0.32))
+    : // Past a few thousand people a town spreads faster than the prototype let it, so a large
+      // modern city covers several times the ground of a market town.
+      Math.min(
+        1600,
+        Math.round(2 + Math.pow(p, 0.55) * 0.32 + Math.pow(Math.max(0, p - 5000), 0.72) * 0.22),
+      );
 
 export function log(W: World, text: string): void {
   W.events.push({ year: W.year, text });
 }
 
-function nameFor(W: World, F: number): [string, SiteKey] {
+export function nameFor(W: World, F: number): [string, SiteKey] {
   const r = W.simR;
   const key: SiteKey =
     F & 1
@@ -102,7 +109,7 @@ function nameFor(W: World, F: number): [string, SiteKey] {
   return ['New ' + PRE[(r.next() * PRE.length) | 0], key];
 }
 
-function sname(W: World, list: string[]): string {
+export function sname(W: World, list: string[]): string {
   const r = W.simR;
   for (let a = 0; a < 25; a++) {
     const p = PRE[(r.next() * PRE.length) | 0];
@@ -111,6 +118,9 @@ function sname(W: World, list: string[]): string {
   }
   return 'Upper ' + PRE[(r.next() * PRE.length) | 0];
 }
+
+/** The least room a planted town has. */
+export const PLANTED_ROOM = 600;
 
 /** Carrying capacity from the appeal of the surrounding 9 x 9 window, site and links. */
 export function capFor(W: World, s: Settlement): number {
@@ -126,14 +136,17 @@ export function capFor(W: World, s: Settlement): number {
       c++;
     }
   a /= c;
-  return (
+  // A town the player planted has room for a few hundred people wherever it stands.
+  return Math.max(
+    s.planted ? PLANTED_ROOM : 0,
     120 +
-    2800 *
-      a *
-      a *
-      (s.feat & 5 ? 1.6 : 1) *
-      (s.feat & 2 ? 1.3 : 1) *
-      (1 + 0.15 * Math.min(s.links, 5))
+      2800 *
+        a *
+        a *
+        (s.feat & 5 ? 1.6 : 1) *
+        (s.feat & 2 ? 1.3 : 1) *
+        (1 + 0.15 * Math.min(s.links, 5)) *
+        (s.harbor ? 1.5 : 1),
   );
 }
 
@@ -168,6 +181,8 @@ function blank(W: World, k: number, type: SettlementType): Settlement {
     rf: 0,
     gone: false,
     held: false,
+    harbor: false,
+    planted: false,
   };
 }
 
@@ -308,7 +323,7 @@ export function farms(W: World, s: Settlement): boolean {
 }
 
 /** Add a special settlement and link it to its nearest neighbor (waystations excepted). */
-function addSett(
+export function addSett(
   W: World,
   k: number,
   type: SettlementType,
@@ -479,7 +494,7 @@ export function checkRuins(W: World): void {
   }
   for (let k = 0; k < NN; k++) {
     const wet = KIND[k] === 1 || (KIND[k] === 2 && H[k] < WL[k]);
-    if (wet) {
+    if (wet && !W.BRIDGE[k]) {
       ROAD[k] = 0;
       RAILC[k] = 0;
     }
@@ -492,12 +507,14 @@ export function checkRuins(W: World): void {
   W.rev.routes++;
 }
 
+/** How far from its center a settlement's lots can lie, in cells. The prototype stopped at 18. */
+const REACH = 28;
 // Spiral of offsets around a center, nearest first, with a little jitter.
 const OFF: [number, number, number][] = [];
-for (let dj = -18; dj <= 18; dj++)
-  for (let di = -18; di <= 18; di++) {
+for (let dj = -REACH; dj <= REACH; dj++)
+  for (let di = -REACH; di <= REACH; di++) {
     const d = Math.hypot(di, dj);
-    if (d <= 18) OFF.push([di, dj, d + hash(di + 40, dj + 40, 5) * 0.9]);
+    if (d <= REACH) OFF.push([di, dj, d + hash(di + 40, dj + 40, 5) * 0.9]);
   }
 OFF.sort((a, b) => a[2] - b[2]);
 
@@ -508,7 +525,7 @@ export function placeLots(W: World): void {
   BUILT.fill(0);
   for (let si = 0; si < W.setts.length; si++) {
     const s = W.setts[si];
-    const nb = s.ruin ? Math.ceil(s.nbDrawn * 0.4) : targetNB(s.pop);
+    const nb = s.ruin ? Math.ceil(s.nbDrawn * 0.4) : targetNB(s.pop, W.classic);
     if (!s.ruin) s.nbDrawn = nb;
     const R = Math.sqrt(nb),
       big = !s.ruin && s.type === 'town' && s.pop > 3000;
@@ -518,7 +535,7 @@ export function placeLots(W: World): void {
     // is the plain spiral. The prototype used the spiral everywhere.
     let order: readonly [number, number, number][] = OFF;
     if (!W.classic) {
-      const reach = Math.min(18, R * 1.5 + 3),
+      const reach = Math.min(REACH, R * 1.5 + 3),
         scored: [number, [number, number, number]][] = [];
       for (const o of OFF) {
         if (o[2] > reach) break;
@@ -535,6 +552,7 @@ export function placeLots(W: World): void {
       order = scored.map((p) => p[1]);
     }
     for (const o of order) {
+      if (W.classic && Math.hypot(o[0], o[1]) > 18) continue;
       if (placed >= nb || nw >= MAX_BUILDINGS) break;
       const i = s.i + o[0],
         j = s.j + o[1];

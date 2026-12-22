@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Command, type World, createWorld, routeGraph, settlementList } from '../../src/sim';
 import { SimHost } from '../../src/worker/host';
-import { applyDiff } from '../../src/worker/mirror';
+import { applyDiff, resetMirror } from '../../src/worker/mirror';
 import { OVERLAY_FIELDS, TERRAIN_FIELDS } from '../../src/worker/protocol';
 
 function expectSame(mirror: World, W: World): void {
@@ -94,5 +94,32 @@ describe('worker diffs', () => {
     }
     expect(diffs).toBeGreaterThan(0);
     expect(rows / diffs).toBeLessThan(256);
+  });
+
+  it('save, restore and rewind hand the mirror a whole new world that matches', () => {
+    const host = new SimHost();
+    const mirror = createWorld();
+    const sync = () => {
+      const d = structuredClone(host.diff().diff);
+      // A new world: the client empties the mirror before applying the first diff.
+      if (d.terrain) resetMirror(mirror);
+      applyDiff(mirror, d);
+      expectSame(mirror, host.sim.world);
+    };
+    host.load(7);
+    while (host.sim.world.year < 1300) host.tick();
+    host.apply(1, { type: 'nudge', kind: 'bridge', x: 5, z: 5 });
+    while (host.sim.world.year < 1500) host.tick();
+    sync();
+    const save = structuredClone(host.save());
+    const setts = settlementList(host.sim.world);
+    host.rewind(1200);
+    expect(host.sim.world.year).toBe(1200);
+    expect(host.sim.log.length).toBe(0);
+    sync();
+    host.restore(save);
+    expect(host.sim.world.year).toBe(1500);
+    expect(settlementList(host.sim.world)).toBe(setts);
+    sync();
   });
 });

@@ -312,5 +312,135 @@ test('fixed scenes', async ({ page }) => {
     await page.screenshot({ path: 'screens/ui-cinematic.png' });
     await page.keyboard.press('f');
   }
+  // SHOTS_TIME=1: nudges up close, then the M6 acceptance run. History goes to 2026, is wound
+  // back to 1400, a pass is cut through the central range, and it runs to 2026 again.
+  if (process.env.SHOTS_TIME) {
+    const placed = await page.evaluate(async () => {
+      const w = window.__watershed,
+        W = w.sim.world,
+        N = 256;
+      await w.load(20261204);
+      await w.runTo(1300);
+      const far = (i: number, j: number, d: number) =>
+        W.setts.every((s) => Math.hypot(s.i - i, s.j - j) >= d);
+      // An abbey on gentle open ground within reach of a town.
+      let ab = -1;
+      for (let k = 0; k < N * N && ab < 0; k++) {
+        const i = k % N,
+          j = (k / N) | 0;
+        if (W.KIND[k] !== 0 || W.H[k] < 0.6 || W.H[k] > 3 || W.SUIT[k] < 0.3) continue;
+        if (far(i, j, 7) && !far(i, j, 11)) ab = k;
+      }
+      await w.apply({ type: 'nudge', kind: 'abbey', x: ab % N, z: (ab / N) | 0 });
+      await w.runTo(1700);
+      // A bridge over the widest water a short span can cross, near a town.
+      let br = -1,
+        bw = 0;
+      for (let k = 0; k < N * N; k++) {
+        const i = k % N,
+          j = (k / N) | 0;
+        if (W.KIND[k] !== 1 || i < 8 || i >= N - 8 || far(i, j, 14)) continue;
+        let a = 0,
+          b = 0;
+        while (a < 4 && W.KIND[k - a - 1] === 1) a++;
+        while (b < 4 && W.KIND[k + b + 1] === 1) b++;
+        if (a < 4 && b < 4 && a + b > bw && W.KIND[k - a - 1] === 0 && W.KIND[k + b + 1] === 0) {
+          bw = a + b;
+          br = k;
+        }
+      }
+      if (br >= 0) await w.apply({ type: 'nudge', kind: 'bridge', x: br % N, z: (br / N) | 0 });
+      await w.runTo(1800);
+      const at = (k: number, v: number) => {
+        const x = (k % N) - 128,
+          z = ((k / N) | 0) - 128;
+        w.setTod(15);
+        w.rig.jump(x, z, w.clearAz(x, z, 0.45), 0.45, v);
+        w.draw();
+        w.draw();
+      };
+      at(ab, 26);
+      return { br, last: W.events.slice(-40).filter((e) => /bridge|Monks/i.test(e.text)) };
+    });
+    console.log('nudges:', JSON.stringify(placed.last));
+    await page.screenshot({ path: 'screens/time-abbey.png' });
+    if (placed.br >= 0) {
+      await page.evaluate((k) => {
+        const w = window.__watershed,
+          x = (k % 256) - 128,
+          z = ((k / 256) | 0) - 128;
+        w.rig.jump(x, z, w.clearAz(x, z, 0.5), 0.5, 30);
+        w.draw();
+        w.draw();
+      }, placed.br);
+      await page.screenshot({ path: 'screens/time-bridge.png' });
+    }
+    const wide = () =>
+      page.evaluate(() => {
+        const w = window.__watershed;
+        w.setTod(13);
+        w.rig.jump(40, 50, Math.PI, 0.62, 170);
+        w.draw();
+        w.draw();
+      });
+    await page.evaluate(async () => {
+      const w = window.__watershed;
+      await w.load(20261204);
+      await w.runTo(2026);
+    });
+    await wide();
+    await page.screenshot({ path: 'screens/time-first-2026.png' });
+    const grown = await page.evaluate(async () => {
+      const w = window.__watershed,
+        W = w.sim.world;
+      const before = new Set(W.setts.filter((s) => !s.ruin).map((s) => s.name));
+      await w.rewind(1400);
+      const top = () => {
+        let m = 0;
+        for (let j = 130; j <= 200; j++) m = Math.max(m, W.H[j * 256 + 172]);
+        return m;
+      };
+      // Flatten holds the height where the stroke began, so the pass keeps a level floor.
+      const floor = W.H[130 * 256 + 172];
+      for (let n = 0; n < 40 && top() > floor + 1.5; n++) {
+        void w.apply({ type: 'beginStroke', x: 172, z: 130 });
+        for (let j = 130; j <= 200; j++)
+          void w.apply({
+            type: 'sculpt',
+            tool: 'flatten',
+            x: 172,
+            z: j,
+            radius: 7,
+            strength: 1.2,
+            dt: 1 / 60,
+          });
+        await w.apply({ type: 'endStroke' });
+      }
+      w.draw();
+      return { year: W.year, before: [...before] };
+    });
+    expect(grown.year).toBe(1400);
+    await wide();
+    await page.screenshot({ path: 'screens/time-1400-pass.png' });
+    const now = await page.evaluate(async (before) => {
+      const w = window.__watershed;
+      await w.runTo(2026);
+      await w.keep();
+      const was = new Set(before);
+      return {
+        histories: w.histories.map((h) => h.name),
+        fresh: w.sim.world.setts
+          .filter((s) => !s.ruin && !was.has(s.name))
+          .sort((a, b) => b.pop - a.pop)
+          .slice(0, 5)
+          .map((s) => `${s.name} ${Math.round(s.pop)}`),
+      };
+    }, grown.before);
+    console.log('second history:', JSON.stringify(now));
+    expect(now.histories.length).toBe(2);
+    expect(now.fresh.length).toBeGreaterThan(0);
+    await wide();
+    await page.screenshot({ path: 'screens/time-second-2026.png' });
+  }
   expect(errors).toEqual([]);
 });
