@@ -1,8 +1,8 @@
 import { N, type Settlement, type World, slope } from './grid';
 import { connect, route } from './routes';
-import { addSett, capFor, log, sname } from './settlements';
+import { REASON, addSett, capFor, log, nameFor, sname } from './settlements';
 
-export type NudgeKind = 'abbey' | 'mine' | 'harbor' | 'rail' | 'bridge';
+export type NudgeKind = 'town' | 'abbey' | 'mine' | 'harbor' | 'rail' | 'bridge';
 
 /** The four lines a straight bridge can take through a cell. */
 const AXES = [
@@ -44,6 +44,25 @@ export function nudge(W: World, kind: NudgeKind, x: number, z: number): void {
     j = Math.round(z);
   if (i < 3 || j < 3 || i >= N - 3 || j >= N - 3) return;
   const k = j * N + i;
+  if (kind === 'town') {
+    if (W.KIND[k] !== 0 || W.H[k] < 0.15 || slope(W, k) > 1.3) {
+      log(W, 'There is no firm ground for a town there');
+      return;
+    }
+    if (nearest(W, i, j, 4)) {
+      log(W, 'That is too close to another place for a town');
+      return;
+    }
+    const nm = nameFor(W, W.FEAT[k]);
+    const s = addSett(W, k, 'town', nm[0], 60, 0);
+    s.key = nm[1];
+    s.planted = true;
+    s.cap = capFor(W, s);
+    // Plain land may be a bare hillside, so only the water sites are named in the feed.
+    const where = s.key === 'land' ? '' : ' ' + REASON[s.key];
+    log(W, `Settlers follow your word, and ${s.name} is founded${where}`);
+    return;
+  }
   if (kind === 'abbey' || kind === 'mine') {
     const what = kind === 'abbey' ? 'an abbey' : 'a mine';
     if (W.KIND[k] !== 0 || W.H[k] < 0.15 || slope(W, k) > 1.3) {

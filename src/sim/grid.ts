@@ -64,6 +64,8 @@ export interface Settlement {
   held: boolean;
   /** Harbor works were built here at the player's word. */
   harbor: boolean;
+  /** Founded by the player's hand. It keeps a foothold where history alone would not settle. */
+  planted: boolean;
 }
 
 export interface SimEvent {

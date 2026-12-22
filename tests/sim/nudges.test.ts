@@ -31,6 +31,30 @@ describe('nudges', () => {
     expect(a!.pop).toBeGreaterThan(40);
   });
 
+  it('founds a town in the hills that history would have passed by, and it lasts', () => {
+    const sim = Sim.replay(467923, [], 1300);
+    const W = sim.world;
+    // High, unappealing ground away from everything.
+    let k = -1;
+    for (let q = 0; q < NN && k < 0; q++) {
+      const i = q % N,
+        j = (q / N) | 0;
+      if (W.KIND[q] !== 0 || W.H[q] < 6 || W.SUIT[q] > 0.2 || slope(W, q) > 0.8) continue;
+      if (W.setts.every((t) => Math.hypot(t.i - i, t.j - j) > 12)) k = q;
+    }
+    expect(k).toBeGreaterThan(0);
+    sim.apply({ type: 'nudge', kind: 'town', x: k % N, z: (k / N) | 0 });
+    const s = W.setts.find((t) => t.planted)!;
+    expect(s.type).toBe('town');
+    expect(last(sim)).toContain(s.name);
+    while (W.year < 2026) sim.tick();
+    expect(W.setts.includes(s)).toBe(true);
+    expect(s.ruin).toBe(false);
+    expect(s.pop).toBeGreaterThan(150);
+    sim.apply({ type: 'nudge', kind: 'town', x: s.i + 1, z: s.j });
+    expect(last(sim)).toBe('That is too close to another place for a town');
+  });
+
   it('opens a mine before its time', () => {
     const sim = Sim.replay(SEED, [], 1300);
     const k = openGround(sim);

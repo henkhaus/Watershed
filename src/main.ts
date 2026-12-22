@@ -37,7 +37,8 @@ const TOOLS: [Tool, string][] = [
 
 const canvas = $<HTMLCanvasElement>('c');
 const params = new URLSearchParams(location.search);
-const startSeed = Number(params.get('seed')) || 20261204;
+// Robert's pick for the world a first visit opens on.
+const startSeed = Number(params.get('seed')) || 467923;
 // History runs in a worker. `sim.world` is the main thread's mirror of it.
 const sim = new SimClient();
 // The world from the last visit comes back, unless the address asks for a seed.
@@ -250,6 +251,7 @@ const input = new Input(canvas, $('cmp'), {
 
 // ---------- nudges ----------
 const NUDGE_ASK: Record<NudgeKind, string> = {
+  town: 'Click open ground to found a town',
   abbey: 'Click open ground for an abbey',
   mine: 'Click open ground for a mine',
   harbor: 'Click a town on the water for harbor works',

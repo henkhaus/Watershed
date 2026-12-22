@@ -71,8 +71,8 @@ input[type='range'] { width: 100%; accent-color: var(--acc); margin: 4px 0 0; he
 #whenv { font-size: 13px; color: var(--mute); min-width: 0; }
 #whenv:empty { display: none; }
 #time select { flex: none; max-width: 190px; min-height: 30px; font-size: 13px; }
-.nudges { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-.nudges button { padding: 2px 0; font-size: 11.5px; min-height: 34px; }
+.nudges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 4px; }
+
 #clock b { font-size: 18px; font-weight: 600; min-width: 94px; }
 #stats { color: var(--mute); font-size: 14px; }
 .seg { display: flex; gap: 3px; }
@@ -166,11 +166,12 @@ body.cine :is(#panel, #clock, #nav, #readout, #perf, #feed, #toast, #hint, #labe
 #panel { width: 264px; padding: 9px 12px 10px; }
 #panel h1 { font-size: 22px; }
 #panel .sub { font-size: 12px; margin: 0 0 2px; }
-#panel h2 { margin: 9px 0 3px; font-size: 14px; }
+#panel h2 { margin: 6px 0 3px; font-size: 14px; }
+#panel .nudges button { padding: 0; font-size: 13px; min-height: 25px; }
 #panel button, #panel select { min-height: 32px; font-size: 14px; white-space: nowrap; }
-#panel label { margin-top: 4px; font-size: 13px; }
+#panel label { margin-top: 3px; font-size: 13px; }
 #panel input[type='range'] { height: 18px; margin-top: 2px; }
-#panel .row { margin-top: 6px; }
+#panel .row { margin-top: 5px; }
 #panel #fold { min-height: 28px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 /* A held town's name is quieter. */

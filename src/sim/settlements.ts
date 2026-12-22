@@ -58,7 +58,7 @@ const SUF: Record<SiteKey, string[]> = {
   coast: ['sea', 'cliff', 'strand'],
   land: ['ton', 'by', 'field', 'stead', 'ley', 'dale', 'thorpe'],
 };
-const REASON: Record<SiteKey, string> = {
+export const REASON: Record<SiteKey, string> = {
   mouth: 'at a river mouth',
   meet: 'where two rivers meet',
   bay: 'on a sheltered bay',
@@ -84,7 +84,7 @@ export function log(W: World, text: string): void {
   W.events.push({ year: W.year, text });
 }
 
-function nameFor(W: World, F: number): [string, SiteKey] {
+export function nameFor(W: World, F: number): [string, SiteKey] {
   const r = W.simR;
   const key: SiteKey =
     F & 1
@@ -119,6 +119,9 @@ export function sname(W: World, list: string[]): string {
   return 'Upper ' + PRE[(r.next() * PRE.length) | 0];
 }
 
+/** The least room a planted town has. */
+export const PLANTED_ROOM = 600;
+
 /** Carrying capacity from the appeal of the surrounding 9 x 9 window, site and links. */
 export function capFor(W: World, s: Settlement): number {
   const SUIT = W.SUIT;
@@ -133,15 +136,17 @@ export function capFor(W: World, s: Settlement): number {
       c++;
     }
   a /= c;
-  return (
+  // A town the player planted has room for a few hundred people wherever it stands.
+  return Math.max(
+    s.planted ? PLANTED_ROOM : 0,
     120 +
-    2800 *
-      a *
-      a *
-      (s.feat & 5 ? 1.6 : 1) *
-      (s.feat & 2 ? 1.3 : 1) *
-      (1 + 0.15 * Math.min(s.links, 5)) *
-      (s.harbor ? 1.5 : 1)
+      2800 *
+        a *
+        a *
+        (s.feat & 5 ? 1.6 : 1) *
+        (s.feat & 2 ? 1.3 : 1) *
+        (1 + 0.15 * Math.min(s.links, 5)) *
+        (s.harbor ? 1.5 : 1),
   );
 }
 
@@ -177,6 +182,7 @@ function blank(W: World, k: number, type: SettlementType): Settlement {
     gone: false,
     held: false,
     harbor: false,
+    planted: false,
   };
 }
 

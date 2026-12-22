@@ -91,7 +91,8 @@ export function tick(W: World): void {
           const d = Math.hypot(t.i - s.i, t.j - s.j);
           if (d < 30) pull += 1.3 * (1 - d / 30) * Math.min(1, t.pop / (s.pop * 4));
         }
-      eff *= Math.max(0.06, 1 - pull * u2);
+      // A planted town keeps at least half its room against the pull of bigger neighbors.
+      eff *= Math.max(s.planted ? 0.5 : 0.06, 1 - pull * u2);
     } else eff = s.cap * (s.type === 'mine' && year >= 1960 ? 0.1 : 1);
     if (s.held) eff *= HELD_ROOM;
     // An abbey draws pilgrims and trade to the towns around it.
@@ -129,6 +130,7 @@ export function tick(W: World): void {
     }
     if (
       s.type === 'town' &&
+      !s.planted &&
       year > 1850 &&
       big &&
       big.type === 'town' &&
@@ -150,7 +152,7 @@ export function tick(W: World): void {
       continue;
     }
     // A held town stays small but does not empty out.
-    if (!s.held && s.pop < (year > 1850 ? 60 : 35) && year > 1700) {
+    if (!s.held && !s.planted && s.pop < (year > 1850 ? 60 : 35) && year > 1700) {
       removeSett(W, s);
       log(
         W,

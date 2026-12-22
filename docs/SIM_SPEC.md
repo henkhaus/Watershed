@@ -215,6 +215,10 @@ The prototype has no nudges. A nudge is the logged command `nudge {kind, x, z}`:
 places one thing at a cell and history bends around it. Each one writes a feed line that says
 what happened, or why nothing could be done there. The rules are in `src/sim/nudges.ts`.
 
+- **Town.** A new town on firm land at least 4 cells from any other place, with a road to the
+  nearest place. It is `planted`: its room is never below 600 people, bigger neighbors can draw
+  away at most half of that room, and it is neither absorbed nor faded out. Otherwise it grows
+  by the usual rules, so a planted town on good ground becomes as large as any other.
 - **Abbey.** A new place of type `abbey` (room for 350 people) on firm land at least 5 cells
   from any other place. Towns within 14 cells of an abbey have a quarter more room.
 - **Mine.** A mining camp (room for 900) on the same kind of ground, in any age. It winds down
